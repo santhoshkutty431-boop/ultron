@@ -95,6 +95,7 @@ class Project(Base):
     upload_sessions = relationship("UploadSession", back_populates="project", cascade="all, delete-orphan")
     transcripts = relationship("Transcript", back_populates="project", cascade="all, delete-orphan")
     highlight_candidates = relationship("HighlightCandidate", back_populates="project", cascade="all, delete-orphan")
+    edit_decision_lists = relationship("EditDecisionList", back_populates="project", cascade="all, delete-orphan")
 
 
 class ProjectSettings(Base):
@@ -142,6 +143,7 @@ class SourceMedia(Base):
     assets = relationship("MediaAsset", back_populates="source_media", cascade="all, delete-orphan")
     transcripts = relationship("Transcript", back_populates="source_media", cascade="all, delete-orphan")
     highlight_candidates = relationship("HighlightCandidate", back_populates="source_media", cascade="all, delete-orphan")
+    edit_decision_lists = relationship("EditDecisionList", back_populates="source_media", cascade="all, delete-orphan")
 
 
 class UploadSession(Base):
@@ -342,4 +344,110 @@ class HighlightCandidate(Base):
 
     project = relationship("Project", back_populates="highlight_candidates")
     source_media = relationship("SourceMedia", back_populates="highlight_candidates")
+
+
+class EditDecisionList(Base):
+    """
+    Persistent Edit Decision List (EDL) defining parameters for clip extraction,
+    framing, subtitles, audio processing, and rendering.
+    """
+    __tablename__ = "edit_decision_lists"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    project_id = Column(String(36), ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True)
+    source_media_id = Column(String(36), ForeignKey("source_media.id", ondelete="CASCADE"), nullable=False, index=True)
+    highlight_candidate_id = Column(String(36), ForeignKey("highlight_candidates.id", ondelete="SET NULL"), nullable=True)
+
+    title = Column(String(255), default="Untitled Short", nullable=False)
+    start_time = Column(Float, nullable=False)
+    end_time = Column(Float, nullable=False)
+    duration_seconds = Column(Float, nullable=False)
+
+    # Framing / Crop
+    target_aspect_ratio = Column(String(20), default="9:16", nullable=False)  # 9:16, 16:9, 1:1
+    target_resolution = Column(String(20), default="720x1280", nullable=False)  # 720x1280, 1080x1920
+    crop_x = Column(Integer, nullable=True)  # Null indicates automatic center crop
+    crop_y = Column(Integer, nullable=True)
+    crop_width = Column(Integer, nullable=True)
+    crop_height = Column(Integer, nullable=True)
+
+    # Subtitles
+    subtitle_enabled = Column(Boolean, default=True, nullable=False)
+    subtitle_font_name = Column(String(100), default="Noto Sans Tamil", nullable=False)
+    subtitle_font_size = Column(Integer, default=24, nullable=False)
+    subtitle_primary_color = Column(String(20), default="&H00FFFFFF", nullable=False)  # White ASS
+    subtitle_outline_color = Column(String(20), default="&H00000000", nullable=False)  # Black outline
+    subtitle_word_highlight = Column(Boolean, default=True, nullable=False)
+    subtitle_margin_v = Column(Integer, default=120, nullable=False)
+
+    # Professional Audio
+    audio_volume = Column(Float, default=1.0, nullable=False)
+    audio_normalize = Column(Boolean, default=True, nullable=False)
+    audio_ducking = Column(Boolean, default=False, nullable=False)
+    audio_fade_in = Column(Float, default=0.2, nullable=False)
+    audio_fade_out = Column(Float, default=0.4, nullable=False)
+    background_music_asset_id = Column(String(36), ForeignKey("media_assets.id", ondelete="SET NULL"), nullable=True)
+    background_music_volume = Column(Float, default=0.15, nullable=False)
+
+    # Effects & Transitions
+    transition_type = Column(String(50), default="NONE", nullable=False)
+    effects_json = Column(JSON, nullable=True)
+
+    current_version = Column(Integer, default=0, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
+    updated_at = Column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)
+
+    project = relationship("Project", back_populates="edit_decision_lists")
+    source_media = relationship("SourceMedia", back_populates="edit_decision_lists")
+    render_jobs = relationship("RenderJob", back_populates="edl", cascade="all, delete-orphan")
+    render_versions = relationship("RenderVersion", back_populates="edl", cascade="all, delete-orphan")
+
+
+class RenderJob(Base):
+    """Execution tracking for a rendering task."""
+    __tablename__ = "render_jobs"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    edl_id = Column(String(36), ForeignKey("edit_decision_lists.id", ondelete="CASCADE"), nullable=False, index=True)
+    version_number = Column(Integer, nullable=False)
+    status = Column(String(50), default="QUEUED", nullable=False)  # QUEUED, RENDERING, COMPLETED, FAILED, CANCELLED
+    stage = Column(String(50), default="INIT", nullable=False)  # INIT, PREPARE_AUDIO, GEN_SUBTITLES, RENDER_FFMPEG, QA_VERIFY, COMPLETED
+    progress_percent = Column(Integer, default=0, nullable=False)
+
+    output_path = Column(String(1024), nullable=True)
+    output_sha256 = Column(String(64), nullable=True)
+    output_file_size = Column(BigInteger, nullable=True)
+    error_message = Column(Text, nullable=True)
+    qa_metadata_json = Column(JSON, nullable=True)
+
+    created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
+    completed_at = Column(DateTime(timezone=True), nullable=True)
+
+    edl = relationship("EditDecisionList", back_populates="render_jobs")
+
+
+class RenderVersion(Base):
+    """Immutable rendered video asset version."""
+    __tablename__ = "render_versions"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    edl_id = Column(String(36), ForeignKey("edit_decision_lists.id", ondelete="CASCADE"), nullable=False, index=True)
+    version_number = Column(Integer, nullable=False)
+    storage_path = Column(String(1024), nullable=False)
+    sha256_hash = Column(String(64), nullable=False)
+    file_size_bytes = Column(BigInteger, nullable=False)
+    duration_seconds = Column(Float, nullable=False)
+
+    width = Column(Integer, nullable=False)
+    height = Column(Integer, nullable=False)
+    aspect_ratio = Column(String(20), nullable=False)
+    frame_rate = Column(Float, nullable=False)
+    video_codec = Column(String(50), nullable=False)
+    audio_codec = Column(String(50), nullable=False)
+    qa_report = Column(JSON, nullable=True)
+
+    created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+    edl = relationship("EditDecisionList", back_populates="render_versions")
+
 

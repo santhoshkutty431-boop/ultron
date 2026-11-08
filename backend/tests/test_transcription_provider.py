@@ -81,3 +81,101 @@ def test_test_transcription_provider_english(tmp_path):
     assert result.language == "en"
     assert "Creator OS" in result.full_text
     assert result.segments[0].words[0].word == "Welcome"
+
+
+def test_provider_capability_registry():
+    from backend.app.modules.transcription.registry import TranscriptionProviderRegistry
+
+    caps = TranscriptionProviderRegistry.get_capabilities()
+    assert "openai_whisper" in caps
+    assert "groq_whisper" in caps
+    assert "local_whisper" in caps
+    assert "test_provider" in caps
+
+    # Verify honest speaker diarization capability: production whisper models do NOT support native diarization
+    assert caps["openai_whisper"].speaker_diarization_supported is False
+    assert caps["groq_whisper"].speaker_diarization_supported is False
+    assert caps["local_whisper"].speaker_diarization_supported is False
+    # Only test fixture simulates multi-speaker tracking
+    assert caps["test_provider"].speaker_diarization_supported is True
+
+
+def test_openai_and_groq_adapters_unconfigured_truthfulness(tmp_path):
+    from backend.app.modules.transcription.adapters.openai_whisper import OpenAITranscriptionAdapter
+    from backend.app.modules.transcription.adapters.groq_whisper import GroqTranscriptionAdapter
+
+    dummy_audio = tmp_path / "sample.mp3"
+    dummy_audio.write_bytes(b"dummy")
+
+    openai_adapter = OpenAITranscriptionAdapter(api_key="invalid_or_empty")
+    assert openai_adapter.is_configured() is False
+    with pytest.raises(TranscriptionNotConfiguredError):
+        openai_adapter.transcribe(dummy_audio)
+
+    groq_adapter = GroqTranscriptionAdapter(api_key="invalid_or_empty")
+    assert groq_adapter.is_configured() is False
+    with pytest.raises(TranscriptionNotConfiguredError):
+        groq_adapter.transcribe(dummy_audio)
+
+
+def test_audio_chunker_timestamp_reconstruction():
+    from backend.app.modules.transcription.chunker import AudioChunker
+    from backend.app.modules.transcription.schemas import (
+        TranscriptResult,
+        TranscriptSegmentSchema,
+        TranscriptWordSchema,
+    )
+
+    chunk_1 = TranscriptResult(
+        language="ta",
+        detected_language="ta",
+        duration_seconds=5.0,
+        full_text="வணக்கம் நண்பர்களே",
+        segments=[
+            TranscriptSegmentSchema(
+                segment_index=0,
+                start_time=0.0,
+                end_time=4.8,
+                text="வணக்கம் நண்பர்களே",
+                language="ta",
+                words=[
+                    TranscriptWordSchema(word="வணக்கம்", start_time=0.0, end_time=2.0),
+                    TranscriptWordSchema(word="நண்பர்களே", start_time=2.2, end_time=4.8),
+                ]
+            )
+        ],
+        provider_name="ChunkTest"
+    )
+
+    chunk_2 = TranscriptResult(
+        language="ta",
+        detected_language="ta",
+        duration_seconds=5.0,
+        full_text="இது புதிய வீடியோ",
+        segments=[
+            TranscriptSegmentSchema(
+                segment_index=0,
+                start_time=1.0,
+                end_time=4.5,
+                text="இது புதிய வீடியோ",
+                language="ta",
+                words=[
+                    TranscriptWordSchema(word="இது", start_time=1.0, end_time=2.0),
+                    TranscriptWordSchema(word="புதிய", start_time=2.1, end_time=3.2),
+                    TranscriptWordSchema(word="வீடியோ", start_time=3.3, end_time=4.5),
+                ]
+            )
+        ],
+        provider_name="ChunkTest"
+    )
+
+    # Chunk 1 starts at 0.0s, Chunk 2 starts at offset 4.0s (1s overlap)
+    merged = AudioChunker.merge_chunk_transcripts([(chunk_1, 0.0), (chunk_2, 4.0)])
+
+    assert len(merged.segments) == 2
+    # Verify second segment offset adjusted: 1.0 + 4.0 = 5.0s, 4.5 + 4.0 = 8.5s
+    assert merged.segments[1].start_time == 5.0
+    assert merged.segments[1].end_time == 8.5
+    assert merged.segments[1].words[0].start_time == 5.0
+    assert merged.full_text == "வணக்கம் நண்பர்களே இது புதிய வீடியோ"
+

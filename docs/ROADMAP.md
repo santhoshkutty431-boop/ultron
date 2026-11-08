@@ -54,11 +54,17 @@ This roadmap tracks progress across all implementation stages defined in Section
 - [x] Stage 3 Gate: Test video produces inspectable timestamped candidates; context is preserved. (PASSED)
 
 ### Stage 4 — Editing & Rendering
-- [ ] Clip edit-decision list (EDL) model
-- [ ] 9:16 vertical crop/reframe, captions, audio mixing, safe areas
-- [ ] FFmpeg worker tasks with libharfbuzz Tamil shaping
-- [ ] Immutable video versions, media hashes, render checkpoints
-- [ ] Stage 4 Gate: Selected clip renders to valid MP4; edit changes create new immutable version without overwriting prior version.
+- [x] Clip edit-decision list (EDL) model (`EditDecisionList`, `RenderJob`, `RenderVersion`)
+- [x] 9:16 vertical crop/reframe, 16:9, 1:1, resolution presets (`AspectRatioCalculator`), even macroblock validation
+- [x] Advanced Subtitle Engine (`SubtitleGenerator`) with ASS format, HarfBuzz complex shaping, word highlighting, and Tamil line wrapping
+- [x] Audio dynamics processing (`AudioProcessor`): volume control, loudness normalization (`loudnorm=I=-16`), speech-aware music ducking (`sidechaincompress`)
+- [x] FFmpeg renderer with safe argument construction and process timeout
+- [x] Post-render strict QA verification (`RenderQAVerifier`): FFprobe stream verification, full decode check, black frame detection, SHA-256
+- [x] Version immutability (`VersionManager`): strictly forbids overwriting prior approved revisions, creates immutable version tree
+- [x] Temporal durable workflow & activities (`ClipRenderingWorkflow`, `render_activities.py`)
+- [x] REST API endpoints (`/api/v1/edl`, `/api/v1/render/start/{edl_id}`, `/api/v1/render/jobs/{job_id}`, `/api/v1/render/versions/{edl_id}`)
+- [x] Full interactive Studio Editor frontend (`LongToShortsView.tsx`) with boundary controls, reframe presets, caption styling, audio toggles, live render progress, and in-app review
+- [x] Stage 4 Gate: Selected clip renders to valid MP4; edit changes create new immutable version without overwriting prior version. (PASSED)
 
 ### Stage 5 — Original AI Creation & Creator Brain Execution
 - [ ] Brief-to-script and storyboard workflows

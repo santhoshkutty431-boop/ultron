@@ -7,10 +7,12 @@ from backend.app.api.v1.endpoints import (
     auth,
     creator_brain,
     devices,
+    edl,
     health,
     highlights,
     media,
     projects,
+    render,
     system,
     transcripts,
 )
@@ -70,6 +72,8 @@ app.include_router(projects.router, prefix=settings.API_PREFIX)
 app.include_router(media.router, prefix=f"{settings.API_PREFIX}/media", tags=["media"])
 app.include_router(transcripts.router, prefix=f"{settings.API_PREFIX}/transcripts", tags=["transcripts"])
 app.include_router(highlights.router, prefix=f"{settings.API_PREFIX}/highlights", tags=["highlights"])
+app.include_router(edl.router, prefix=f"{settings.API_PREFIX}/edl", tags=["edl"])
+app.include_router(render.router, prefix=f"{settings.API_PREFIX}/render", tags=["render"])
 app.include_router(devices.router, prefix=f"{settings.API_PREFIX}/devices", tags=["devices"])
 app.include_router(creator_brain.router, prefix=settings.API_PREFIX)
 app.include_router(system.router, prefix=settings.API_PREFIX)

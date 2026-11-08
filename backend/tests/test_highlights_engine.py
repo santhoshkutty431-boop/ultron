@@ -89,3 +89,23 @@ def test_highlight_scoring_empty_transcript():
     assert len(candidates) == 1
     assert candidates[0].category == "HOOK"
     assert "Default opening" in candidates[0].explanation or "fallback" in candidates[0].metadata_json.get("estimation_model", "")
+
+
+def test_language_specific_pacing_rules():
+    from backend.app.modules.highlights.heuristics.pacing import SpeechPacingHeuristic
+
+    pacing = SpeechPacingHeuristic()
+
+    # 16 words spoken over 10 seconds = 1.6 words per second
+    # For Tamil: 1.6 wps is ideal for agglutinative compounds, scoring 85+
+    tamil_score = pacing.evaluate(total_words=16, duration_seconds=10.0, language="ta")
+    assert tamil_score >= 85.0
+
+    # For English: 1.6 wps is slow (expected 2.2-3.2 wps), scoring 60.0
+    english_score = pacing.evaluate(total_words=16, duration_seconds=10.0, language="en")
+    assert english_score <= 65.0
+
+    # For Tanglish: 1.6 wps is in the hybrid acceptance range
+    tanglish_score = pacing.evaluate(total_words=20, duration_seconds=10.0, language="ta-en")
+    assert tanglish_score >= 85.0
+

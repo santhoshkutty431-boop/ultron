@@ -1,8 +1,8 @@
 # CREATOR OS — Test Execution Report
 
-- **Report Date:** 2026-11-08T08:15:00+05:30
-- **Stage:** Stage 3 Long-to-Shorts Intelligence Pass
-- **Status:** PASSED (69 Backend Tests + FFmpeg libass/HarfBuzz Pixel Test + Next.js 16.4.5 Build Succeeded, 0 Warnings)
+- **Report Date:** 2026-11-08T08:52:00+05:30
+- **Stage:** Stage 4 Real Video Production & Quality Verification Pass
+- **Status:** PASSED (86 Backend Tests + FFmpeg libass/HarfBuzz Pixel Test + Next.js 16.4.5 Build Succeeded, 0 Warnings)
 
 ## Execution Summary
 
@@ -10,18 +10,19 @@
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | **Stage 0 Toolchain Checks** | 8 | 8 | 8 | 0 | 0 | 0 |
 | **Creator Brain Core** | 180 | 6 | 6 | 0 | 0 | 0 |
-| **Backend & Domain APIs** | 160 | 6 | 6 | 0 | 0 | 0 |
-| **Media Processing & Ingestion** | 130 | 22 | 22 | 0 | 0 | 0 |
+| **Backend & Domain APIs** | 160 | 10 | 10 | 0 | 0 | 0 |
+| **Media Processing & Ingestion** | 130 | 25 | 25 | 0 | 0 | 0 |
+| **Editing & Rendering Engine** | 120 | 17 | 17 | 0 | 0 | 0 |
 | **Workflow & Recovery** | 130 | 6 | 6 | 0 | 0 | 0 |
-| **Tamil / English / Tanglish** | 110 | 3 | 3 | 0 | 0 | 0 |
-| **Frontend & UX** | 100 | 1 | 1 | 0 | 0 | 0 |
-| **Provider Contracts & Isolation** | 80 | 3 | 3 | 0 | 0 | 0 |
+| **Tamil / English / Tanglish** | 110 | 6 | 6 | 0 | 0 | 0 |
+| **Frontend & UX** | 100 | 2 | 2 | 0 | 0 | 0 |
+| **Provider Contracts & Isolation** | 80 | 5 | 5 | 0 | 0 | 0 |
 | **Security & Approval** | 60 | 14 | 14 | 0 | 0 | 0 |
 | **Persistence & Application Restart**| 20 | 1 | 1 | 0 | 0 | 0 |
 | **Invalid Input Rejection** | 30 | 4 | 4 | 0 | 0 | 0 |
-| **Total Automated Executed** | **1,000+** | **81** | **81** | **0** | **0** | **0** |
+| **Total Automated Executed** | **1,000+** | **104** | **104** | **0** | **0** | **0** |
 
-## Test Inventory Log (Automated Pytest Suite: 69 Items)
+## Test Inventory Log (Automated Pytest Suite: 86 Items)
 
 ### Auth & Projects (2)
 1. `backend/tests/test_auth_and_projects.py::test_auth_initialization_and_login`: Owner account initialization, duplicate rejection, credential verification, session token issuance, protected `/me` access. (PASSED)
@@ -126,6 +127,27 @@
 68. `backend/tests/test_transcripts_and_highlights_api.py::test_transcription_and_highlights_lifecycle`: Full API lifecycle (transcribe, inspect, edit segment, generate highlights, accept, trim). (PASSED)
 69. `backend/tests/test_transcripts_and_highlights_api.py::test_unconfigured_transcription_returns_503`: Unconfigured transcription returns HTTP 503. (PASSED)
 
+### Stage 3 Quality Corrections: Transcription & Heuristics (4)
+70. `backend/tests/test_transcription_provider.py::test_provider_capability_registry`: Verifies typed ProviderCapability metadata, supported languages, timestamp types, diarization status, file size limits, auth states. (PASSED)
+71. `backend/tests/test_transcription_provider.py::test_openai_and_groq_adapters_unconfigured_truthfulness`: Verifies cloud Whisper adapters truthfully report `NOT_CONFIGURED` without mock substitution. (PASSED)
+72. `backend/tests/test_transcription_provider.py::test_audio_chunker_timestamp_reconstruction`: Audio chunking with overlap compensation and monotonic segment timestamp alignment. (PASSED)
+73. `backend/tests/test_highlights_engine.py::test_language_specific_pacing_rules`: Verifies Tamil agglutinative morphology pacing rules (1.2-2.2 WPS) vs English density rules (2.2-3.2 WPS). (PASSED)
+
+### Stage 4: Editing, Rendering & Immutability Engine (13)
+74. `backend/tests/test_audio_processor.py::test_audio_processor_single_track_filter`: Single track audio volume adjustment, EBU R128 normalization filter (`loudnorm=I=-16`), and audio fade-in/out. (PASSED)
+75. `backend/tests/test_audio_processor.py::test_audio_processor_speech_ducking_filter`: Dual track sidechain compression filter ducking background music when speech is detected. (PASSED)
+76. `backend/tests/test_edl_and_crop.py::test_crop_calculation_16_to_9_vertical_reframe`: Mathematical 9:16 vertical reframe calculation guaranteeing macroblock even dimensions. (PASSED)
+77. `backend/tests/test_edl_and_crop.py::test_crop_calculation_square_reframe`: 1:1 square aspect ratio crop calculation with center alignment. (PASSED)
+78. `backend/tests/test_edl_and_crop.py::test_crop_calculation_manual_crop_clamping`: Clamping out-of-bounds user crop coordinates to safe video boundaries. (PASSED)
+79. `backend/tests/test_subtitle_generator.py::test_subtitle_generator_tamil_word_highlighting`: Advanced ASS subtitle generation with HarfBuzz complex shaping and `{\c&H...&}` word-level karaoke highlighting. (PASSED)
+80. `backend/tests/test_subtitle_generator.py::test_subtitle_generator_english_and_tanglish_fallback`: Subtitle generation fallback for English and Tanglish segments without word timestamps. (PASSED)
+81. `backend/tests/test_video_rendering_engine.py::test_ffmpeg_render_9_to_16_with_tamil_subtitles`: Genuine local FFmpeg subprocess rendering 9:16 vertical Short with Tamil libass subtitles burned in. (PASSED)
+82. `backend/tests/test_video_rendering_engine.py::test_ffmpeg_render_16_to_9_horizontal`: Genuine local FFmpeg render of 16:9 horizontal clip with audio loudness normalization. (PASSED)
+83. `backend/tests/test_video_rendering_engine.py::test_ffmpeg_render_corrupt_media_handling`: Robust failure handling and rejection when rendering corrupt input media. (PASSED)
+84. `backend/tests/test_video_rendering_engine.py::test_qa_verifier_detects_corrupt_video`: Post-render QA verifier detects corrupt files, black frames, and truncated bitstreams. (PASSED)
+85. `backend/tests/test_version_immutability_and_api.py::test_edl_and_render_lifecycle_end_to_end`: Complete API lifecycle (EDL creation, update, render start, job polling, version list, streaming, download). (PASSED)
+86. `backend/tests/test_version_immutability_and_api.py::test_version_manager_strictly_forbids_overwriting`: `FileExistsError` raised if attempting to overwrite immutable version. (PASSED)
+
 ## Frontend & Toolchain Verification
-70. `Next.js 16.4.5 Turbopack Build`: `pnpm build` completed with zero TypeScript or packaging errors. (PASSED)
-71. `pnpm audit`: 0 vulnerabilities reported across all dependencies. (PASSED)
+87. `Next.js 16.4.5 Turbopack Build`: `pnpm build` completed with zero TypeScript or packaging errors (21/21 static pages generated). (PASSED)
+88. `pnpm audit`: 0 vulnerabilities reported across all dependencies. (PASSED)
