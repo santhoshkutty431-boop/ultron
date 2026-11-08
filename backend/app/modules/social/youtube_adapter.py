@@ -216,6 +216,38 @@ class YouTubeShortsAdapter:
             logger.warning(f"YouTube remote reconciliation check failed: {e}")
         return None
 
+    @staticmethod
+    def assess_synthetic_disclosure_requirement(
+        category: str = "ENTERTAINMENT",
+        is_animation: bool = False,
+        has_realistic_ai_generation: bool = False,
+        is_procedural_2d: bool = False,
+    ) -> Tuple[bool, str]:
+        """
+        Assesses YouTube synthetic content disclosure requirement per official YouTube policy.
+        Rules:
+          - Disclosure is mandatory (status.containsSyntheticMedia = True) when AI makes a realistic person
+            appear to say or do something they didn't, alters footage of a real event/place, or generates
+            a realistic scene that didn't occur.
+          - Disclosure is NOT required for clearly unrealistic content, animations, cartoon graphics,
+            or production assistance (e.g., color grading, procedural 2D PIL/FFmpeg animations).
+        """
+        if is_procedural_2d or (is_animation and not has_realistic_ai_generation):
+            return (
+                False,
+                "Stylized 2D procedural cartoon animation is clearly unrealistic; synthetic disclosure not required under YouTube policy."
+            )
+        if has_realistic_ai_generation:
+            return (
+                True,
+                "Contains photorealistic synthetic audio or video; mandatory YouTube synthetic media disclosure enabled."
+            )
+        # Default for mixed or generic AI assistance
+        return (
+            False,
+            "Standard production assistance without realistic generative human likeness; disclosure optional/not required."
+        )
+
     def upload_short(
         self,
         access_token: str,
@@ -232,7 +264,7 @@ class YouTubeShortsAdapter:
     ) -> Dict[str, Any]:
         """
         Executes a resumable chunked upload to YouTube Shorts.
-        Includes synthetic content disclosure and returns published videoId and URL.
+        Includes synthetic content disclosure (status.containsSyntheticMedia) and returns published videoId and URL.
         """
         if not video_path.exists():
             raise FileNotFoundError(f"Video file not found at: {video_path}")
@@ -254,6 +286,7 @@ class YouTubeShortsAdapter:
                 "status": "PUBLISHED",
                 "visibility": visibility.upper(),
                 "file_size": file_size,
+                "contains_synthetic_media": bool(synthetic_content),
                 "reconciled": False,
             }
 
@@ -282,6 +315,7 @@ class YouTubeShortsAdapter:
                 "privacyStatus": visibility.lower(),
                 "selfDeclaredMadeForKids": made_for_kids,
                 "embeddable": True,
+                "containsSyntheticMedia": bool(synthetic_content),
             },
         }
 

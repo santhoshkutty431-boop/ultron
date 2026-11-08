@@ -43,6 +43,9 @@ class Settings(BaseSettings):
     SESSION_SECRET: str = "creator_os_default_insecure_dev_session_secret_change_me_32b"
     SECRET_ENCRYPTION_KEY: str = "creator_os_encryption_key_32bytes_sample_dev!"
 
+    # Meta Graph API Version (Centralized configuration)
+    META_GRAPH_API_VERSION: str = "v27.0"
+
     # CORS
     CORS_ORIGINS: List[str] = [
         "http://localhost:3000",

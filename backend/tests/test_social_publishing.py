@@ -195,8 +195,8 @@ def test_truthful_unconfigured_status_for_external_platforms(monkeypatch):
 
 
 def test_platform_media_validator_youtube_shorts():
-    """Tests YouTube Shorts constraints: duration <= 60s, aspect ratio vertical."""
-    # Valid vertical 15s video
+    """Tests YouTube Shorts constraints: duration <= 180s, aspect ratio vertical or square, rights notices."""
+    # 1. Valid vertical 15s video
     res_valid = PlatformMediaValidator.validate_youtube_shorts(
         duration_seconds=15.0,
         width=1080,
@@ -210,19 +210,31 @@ def test_platform_media_validator_youtube_shorts():
     assert res_valid.is_valid is True
     assert len(res_valid.errors) == 0
 
-    # Reject > 60s video
-    res_long = PlatformMediaValidator.validate_youtube_shorts(
+    # 2. Shorts up to 180s (e.g. 75s) is VALID under current YouTube rules, with rights notice for >60s
+    res_extended = PlatformMediaValidator.validate_youtube_shorts(
         duration_seconds=75.0,
         width=1080,
         height=1920,
         aspect_ratio="9:16",
         file_size_bytes=25_000_000,
     )
-    assert res_long.is_valid is False
-    assert any("exceeds the YouTube Shorts maximum of 60.0 seconds" in e for e in res_long.errors)
-    assert "Trim video duration" in (res_long.recommendation or "")
+    assert res_extended.is_valid is True
+    assert res_extended.rights_notice is not None
+    assert "Content ID" in res_extended.rights_notice
+    assert any("exceeds 60 seconds" in w for w in res_extended.warnings)
 
-    # Reject landscape video (1920x1080)
+    # 3. Reject > 180.5s video (exceeds current YouTube Shorts eligibility maximum)
+    res_too_long = PlatformMediaValidator.validate_youtube_shorts(
+        duration_seconds=195.0,
+        width=1080,
+        height=1920,
+        aspect_ratio="9:16",
+        file_size_bytes=60_000_000,
+    )
+    assert res_too_long.is_valid is False
+    assert any("exceeds the YouTube Shorts maximum of 180.0 seconds" in e for e in res_too_long.errors)
+
+    # 4. Reject landscape video (1920x1080)
     res_landscape = PlatformMediaValidator.validate_youtube_shorts(
         duration_seconds=30.0,
         width=1920,
@@ -235,8 +247,8 @@ def test_platform_media_validator_youtube_shorts():
 
 
 def test_platform_media_validator_instagram_reels():
-    """Tests Instagram Reels constraints: duration 3s-90s, aspect ratio 9:16, max 1GB, H.264."""
-    # Valid Reels
+    """Tests Instagram Reels constraints: duration 3s-900s, H.264 & HEVC, AAC audio, max 1GB, aspect ratios."""
+    # 1. Valid Reels (standard 30s 9:16 H.264 AAC)
     res_valid = PlatformMediaValidator.validate_instagram_reels(
         duration_seconds=30.0,
         width=1080,
@@ -246,10 +258,13 @@ def test_platform_media_validator_instagram_reels():
         frame_rate=30.0,
         video_codec="h264",
         audio_codec="aac",
+        audio_sample_rate=48000,
+        container_format="mp4",
     )
     assert res_valid.is_valid is True
+    assert len(res_valid.errors) == 0
 
-    # Reject < 3.0s
+    # 2. Reject < 3.0s
     res_short = PlatformMediaValidator.validate_instagram_reels(
         duration_seconds=2.0,
         width=1080,
@@ -260,18 +275,29 @@ def test_platform_media_validator_instagram_reels():
     assert res_short.is_valid is False
     assert any("shorter than Instagram Reels minimum" in e for e in res_short.errors)
 
-    # Reject > 90.0s
-    res_long = PlatformMediaValidator.validate_instagram_reels(
+    # 3. Valid extended duration up to 900s (e.g. 120s is valid, triggers warning for algorithm recommendation)
+    res_extended = PlatformMediaValidator.validate_instagram_reels(
         duration_seconds=120.0,
         width=1080,
         height=1920,
         aspect_ratio="9:16",
         file_size_bytes=50_000_000,
     )
-    assert res_long.is_valid is False
-    assert any("exceeds Instagram Reels maximum" in e for e in res_long.errors)
+    assert res_extended.is_valid is True
+    assert any("exceeds 90 seconds" in w for w in res_extended.warnings)
 
-    # Reject wrong aspect ratio (Square 1080x1080 instead of 9:16)
+    # 4. Reject > 900.0s (15 min)
+    res_too_long = PlatformMediaValidator.validate_instagram_reels(
+        duration_seconds=950.0,
+        width=1080,
+        height=1920,
+        aspect_ratio="9:16",
+        file_size_bytes=200_000_000,
+    )
+    assert res_too_long.is_valid is False
+    assert any("exceeds the maximum Instagram Reels publishing limit" in e for e in res_too_long.errors)
+
+    # 5. Non-9:16 aspect ratio (Square 1080x1080) is valid in API, with warning & Stage 4 reframe recommendation
     res_square = PlatformMediaValidator.validate_instagram_reels(
         duration_seconds=15.0,
         width=1080,
@@ -279,10 +305,11 @@ def test_platform_media_validator_instagram_reels():
         aspect_ratio="1:1",
         file_size_bytes=10_000_000,
     )
-    assert res_square.is_valid is False
-    assert any("requires 9:16 vertical" in e for e in res_square.errors)
+    assert res_square.is_valid is True
+    assert any("strongly recommended for full-screen Reels playback" in w for w in res_square.warnings)
+    assert "Stage 4" in (res_square.recommendation or "")
 
-    # Reject non-H.264 codec
+    # 6. Valid HEVC (H.265) video codec and MOV container
     res_hevc = PlatformMediaValidator.validate_instagram_reels(
         duration_seconds=15.0,
         width=1080,
@@ -290,9 +317,63 @@ def test_platform_media_validator_instagram_reels():
         aspect_ratio="9:16",
         file_size_bytes=10_000_000,
         video_codec="hevc",
+        audio_codec="aac",
+        container_format="mov",
     )
-    assert res_hevc.is_valid is False
-    assert any("strictly requires H.264" in e for e in res_hevc.errors)
+    assert res_hevc.is_valid is True
+
+    # 7. Reject unsupported video codec (e.g. vp9/prores)
+    res_bad_codec = PlatformMediaValidator.validate_instagram_reels(
+        duration_seconds=15.0,
+        width=1080,
+        height=1920,
+        aspect_ratio="9:16",
+        file_size_bytes=10_000_000,
+        video_codec="vp9",
+    )
+    assert res_bad_codec.is_valid is False
+    assert any("requires H.264 or HEVC" in e for e in res_bad_codec.errors)
+
+
+def test_meta_graph_api_version_health():
+    """Verifies centralized Meta Graph API version and health status."""
+    # Default version (v27.0) is HEALTHY
+    ig = InstagramReelsAdapter()
+    health = ig.get_api_version_health()
+    assert health["configured_version"] == "v27.0"
+    assert health["status"] == "HEALTHY"
+    assert health["is_deprecated"] is False
+    assert "v27.0" in ig.graph_base
+    assert "v27.0" in ig.oauth_dialog
+
+    # Legacy v19.0 is flagged as DEPRECATED
+    ig_legacy = InstagramReelsAdapter(api_version="v19.0")
+    health_legacy = ig_legacy.get_api_version_health()
+    assert health_legacy["configured_version"] == "v19.0"
+    assert health_legacy["status"] == "DEPRECATED"
+    assert health_legacy["is_deprecated"] is True
+
+
+def test_youtube_synthetic_content_disclosure_assessment():
+    """Verifies YouTube synthetic media disclosure rules per official policy."""
+    # 1. Stylized 2D procedural animation does not require disclosure
+    req1, reason1 = YouTubeShortsAdapter.assess_synthetic_disclosure_requirement(
+        category="ENTERTAINMENT",
+        is_animation=True,
+        has_realistic_ai_generation=False,
+        is_procedural_2d=True,
+    )
+    assert req1 is False
+    assert "clearly unrealistic" in reason1
+
+    # 2. Photorealistic synthetic generation requires disclosure
+    req2, reason2 = YouTubeShortsAdapter.assess_synthetic_disclosure_requirement(
+        category="ENTERTAINMENT",
+        is_animation=False,
+        has_realistic_ai_generation=True,
+    )
+    assert req2 is True
+    assert "Contains photorealistic synthetic audio or video" in reason2
 
 
 def test_youtube_resumable_upload_and_synthetic_disclosure(social_test_setup):

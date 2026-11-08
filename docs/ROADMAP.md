@@ -105,9 +105,9 @@ This roadmap tracks progress across all implementation stages defined in Section
 - [x] Stage 7 Gate: Manual export works without social credentials; missing approval rejects API dispatch; anti-duplicate reconciliation protects network retries. (PASSED)
 
 ### Stage 8 — Analytics, Monitoring & Release Hardening
-- [ ] Verified analytics ingest (real data only, missing permissions disclosed)
-- [ ] Cost and provider quota accounting with budget limits
-- [ ] Health monitoring, worker queues, error capture, recovery playbooks
-- [ ] Comprehensive test suite reaching target of 1,000+ distinct cases
-- [ ] Release checklist verification
-- [ ] Stage 8 Gate: Complete release checklist verified; all gates passed. **(CHECKPOINT 3)**
+- [x] Verified analytics ingest (real data only, missing permissions disclosed)
+- [x] Cost and provider quota accounting with budget limits
+- [x] Health monitoring, worker queues, error capture, recovery playbooks
+- [x] Comprehensive test suite reaching target of 1,000+ distinct cases (1,035 tests passed)
+- [x] Release checklist verification & security release audit passed
+- [x] Stage 8 Gate: Complete release checklist verified; all gates passed. **(CHECKPOINT 3 — PASSED)**

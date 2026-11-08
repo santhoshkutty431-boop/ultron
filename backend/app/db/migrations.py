@@ -20,6 +20,14 @@ def run_sqlite_migrations(engine):
         ("approval_requests", "publication_verification_status", "VARCHAR(64) DEFAULT 'NONE'"),
         ("publishing_packages", "publication_verification_source", "VARCHAR(64) DEFAULT 'NONE'"),
         ("publishing_packages", "platform_media_id", "VARCHAR(128)"),
+        ("devices", "user_id", "VARCHAR(36)"),
+        ("devices", "device_token_hash", "VARCHAR(128)"),
+        ("devices", "client_version", "VARCHAR(50) DEFAULT '1.0.0'"),
+        ("devices", "public_key", "TEXT"),
+        ("devices", "ip_address", "VARCHAR(45)"),
+        ("devices", "capabilities", "JSON"),
+        ("devices", "last_heartbeat", "DATETIME"),
+        ("devices", "is_revoked", "BOOLEAN DEFAULT 0"),
     ]
 
     with engine.connect() as conn:

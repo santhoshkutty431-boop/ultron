@@ -1,4 +1,5 @@
 import os
+import uuid
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
@@ -13,6 +14,7 @@ from backend.app.api.v1.endpoints import (
     health,
     highlights,
     media,
+    monitoring,
     projects,
     render,
     social,
@@ -20,7 +22,7 @@ from backend.app.api.v1.endpoints import (
     transcripts,
 )
 from backend.app.core.config import settings
-from backend.app.core.logging import get_logger
+from backend.app.core.logging import get_logger, set_correlation_id
 from backend.app.db.models import Base
 from backend.app.db.migrations import run_sqlite_migrations
 from backend.app.db.session import engine
@@ -46,6 +48,17 @@ app = FastAPI(
     description="Professional bilingual AI entertainment production platform API",
     lifespan=lifespan
 )
+
+# Correlation ID Middleware
+@app.middleware("http")
+async def correlation_id_middleware(request: Request, call_next):
+    corr_id = request.headers.get("X-Correlation-ID") or f"corr_{uuid.uuid4().hex[:12]}"
+    set_correlation_id(corr_id)
+    request.state.correlation_id = corr_id
+    response = await call_next(request)
+    response.headers["X-Correlation-ID"] = corr_id
+    return response
+
 
 # CORS Middleware
 app.add_middleware(
@@ -84,6 +97,7 @@ app.include_router(social.router, prefix=f"{settings.API_PREFIX}/social", tags=[
 app.include_router(creative.router, prefix=f"{settings.API_PREFIX}/creative", tags=["creative"])
 app.include_router(devices.router, prefix=f"{settings.API_PREFIX}/devices", tags=["devices"])
 app.include_router(creator_brain.router, prefix=settings.API_PREFIX)
+app.include_router(monitoring.router, prefix=settings.API_PREFIX)
 app.include_router(system.router, prefix=settings.API_PREFIX)
 
 

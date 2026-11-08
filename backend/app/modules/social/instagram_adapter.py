@@ -44,11 +44,11 @@ class InstagramContainerError(InstagramAdapterError):
 
 class InstagramReelsAdapter:
     """
-    Production adapter for Meta Graph API v19.0 Instagram Reels publishing.
+    Production adapter for Meta Graph API Instagram Reels publishing.
+    Uses centralized settings.META_GRAPH_API_VERSION (default: v27.0).
     """
 
-    GRAPH_BASE = "https://graph.facebook.com/v19.0"
-    OAUTH_DIALOG = "https://www.facebook.com/v19.0/dialog/oauth"
+    DEFAULT_API_VERSION = "v27.0"
 
     SCOPES = [
         "instagram_basic",
@@ -62,11 +62,63 @@ class InstagramReelsAdapter:
         self,
         app_id: Optional[str] = None,
         app_secret: Optional[str] = None,
+        api_version: Optional[str] = None,
         mock_mode: bool = False,
     ):
         self.app_id = app_id or getattr(settings, "META_APP_ID", None) or os.getenv("META_APP_ID")
         self.app_secret = app_secret or getattr(settings, "META_APP_SECRET", None) or os.getenv("META_APP_SECRET")
+        self._api_version = api_version
         self.mock_mode = mock_mode
+
+    @property
+    def api_version(self) -> str:
+        return self._api_version or getattr(settings, "META_GRAPH_API_VERSION", self.DEFAULT_API_VERSION)
+
+    @property
+    def graph_base(self) -> str:
+        return f"https://graph.facebook.com/{self.api_version}"
+
+    @property
+    def oauth_dialog(self) -> str:
+        return f"https://www.facebook.com/{self.api_version}/dialog/oauth"
+
+    @property
+    def GRAPH_BASE(self) -> str:
+        """Backward compatibility property."""
+        return self.graph_base
+
+    @property
+    def OAUTH_DIALOG(self) -> str:
+        """Backward compatibility property."""
+        return self.oauth_dialog
+
+    def get_api_version_health(self) -> Dict[str, Any]:
+        """
+        Monitors Meta Graph API version status and identifies deprecated releases.
+        Meta deprecates Graph API versions 2 years after introduction.
+        """
+        ver = self.api_version.lstrip("v")
+        try:
+            major = float(ver)
+        except ValueError:
+            major = 27.0
+
+        is_deprecated = major < 21.0
+        status = "DEPRECATED" if is_deprecated else "HEALTHY"
+        note = (
+            f"Meta Graph API version {self.api_version} is active and supported."
+            if not is_deprecated
+            else f"Meta Graph API version {self.api_version} is deprecated or approaching EOL. Recommended version is {self.DEFAULT_API_VERSION}."
+        )
+
+        return {
+            "configured_version": self.api_version,
+            "target_lts_version": self.DEFAULT_API_VERSION,
+            "status": status,
+            "is_deprecated": is_deprecated,
+            "checked_at": datetime.now(timezone.utc).isoformat(),
+            "notes": note,
+        }
 
     def is_configured(self) -> bool:
         """Returns True only if authentic Meta App credentials are present."""
@@ -86,7 +138,7 @@ class InstagramReelsAdapter:
             "scope": ",".join(self.SCOPES),
             "response_type": "code",
         }
-        return f"{self.OAUTH_DIALOG}?{urllib.parse.urlencode(params)}"
+        return f"{self.oauth_dialog}?{urllib.parse.urlencode(params)}"
 
     def exchange_code(self, code: str, redirect_uri: str) -> Dict[str, Any]:
         """
@@ -103,7 +155,7 @@ class InstagramReelsAdapter:
             raise InstagramAdapterError("Meta OAuth is not configured.")
 
         # 1. Exchange code for short-lived token
-        token_url = f"{self.GRAPH_BASE}/oauth/access_token"
+        token_url = f"{self.graph_base}/oauth/access_token"
         params = {
             "client_id": self.app_id,
             "client_secret": self.app_secret,
