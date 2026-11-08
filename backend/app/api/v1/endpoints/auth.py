@@ -1,10 +1,16 @@
 import datetime
 from typing import Optional
-from fastapi import APIRouter, Cookie, Depends, HTTPException, Header, Response, status
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Header, Request, Response, status
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
-from backend.app.core.security import generate_session_token, hash_password, verify_password
-from backend.app.db.models import Session as DBSession, User
+from backend.app.core.security import (
+    generate_csrf_token,
+    generate_session_token,
+    hash_password,
+    login_rate_limiter,
+    verify_password,
+)
+from backend.app.db.models import AuditLog, Session as DBSession, User
 from backend.app.db.session import get_db
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
@@ -27,6 +33,22 @@ class UserResponse(BaseModel):
     email: Optional[str] = None
     role: str
     is_active: bool
+
+
+def log_auth_event(db: Session, actor_id: str, action: str, details: dict):
+    """Helper to record immutable audit log for authentication events."""
+    try:
+        entry = AuditLog(
+            actor_id=actor_id,
+            action=action,
+            resource_type="AUTH",
+            resource_id=actor_id,
+            details=details
+        )
+        db.add(entry)
+        db.commit()
+    except Exception:
+        db.rollback()
 
 
 def get_current_owner(
@@ -84,8 +106,8 @@ def auth_status(db: Session = Depends(get_db)):
 
 
 @router.post("/init", response_model=UserResponse)
-def initialize_owner(req: InitOwnerRequest, db: Session = Depends(get_db)):
-    """Bootstrap the initial owner account if none exists."""
+def initialize_owner(req: InitOwnerRequest, request: Request, db: Session = Depends(get_db)):
+    """Bootstrap the initial owner account if none exists using Argon2id."""
     existing_owner = db.query(User).filter(User.role == "OWNER").first()
     if existing_owner:
         raise HTTPException(
@@ -104,6 +126,13 @@ def initialize_owner(req: InitOwnerRequest, db: Session = Depends(get_db)):
     db.commit()
     db.refresh(new_owner)
 
+    log_auth_event(
+        db,
+        actor_id=new_owner.id,
+        action="AUTH_OWNER_INITIALIZED",
+        details={"username": new_owner.username, "ip": request.client.host if request.client else "unknown"}
+    )
+
     return UserResponse(
         id=new_owner.id,
         username=new_owner.username,
@@ -114,37 +143,84 @@ def initialize_owner(req: InitOwnerRequest, db: Session = Depends(get_db)):
 
 
 @router.post("/login")
-def login(req: LoginRequest, response: Response, db: Session = Depends(get_db)):
-    """Sign in as owner and receive session token."""
+def login(req: LoginRequest, request: Request, response: Response, db: Session = Depends(get_db)):
+    """Sign in as owner with rate limiting, Argon2id verification, and audit logging."""
+    ip = request.client.host if request.client else "127.0.0.1"
+    rate_key = f"{ip}:{req.username.strip()}"
+
+    # Check brute force rate limit
+    is_limited, retry_after = login_rate_limiter.is_rate_limited(rate_key)
+    if is_limited:
+        log_auth_event(
+            db,
+            actor_id="anonymous",
+            action="AUTH_LOGIN_RATE_LIMITED",
+            details={"username": req.username, "ip": ip, "retry_after": retry_after}
+        )
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=f"Too many failed login attempts. Please wait {retry_after} seconds before trying again.",
+            headers={"Retry-After": str(retry_after)}
+        )
+
     user = db.query(User).filter(User.username == req.username.strip()).first()
     if not user or not verify_password(req.password, user.hashed_password):
+        login_rate_limiter.record_failure(rate_key)
+        log_auth_event(
+            db,
+            actor_id=user.id if user else "unknown",
+            action="AUTH_LOGIN_FAILED",
+            details={"attempted_username": req.username, "ip": ip}
+        )
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid username or password."
         )
 
+    # Success: reset rate limit attempts
+    login_rate_limiter.reset(rate_key)
+
     token = generate_session_token()
+    csrf_token = generate_csrf_token()
     expires = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=7)
 
     db_sess = DBSession(
         user_id=user.id,
         session_token=token,
-        expires_at=expires
+        expires_at=expires,
+        ip_address=ip
     )
     db.add(db_sess)
     db.commit()
 
-    # Set secure HttpOnly cookie
+    # Set secure HttpOnly session cookie
     response.set_cookie(
         key="creator_session",
         value=token,
         httponly=True,
         samesite="lax",
-        secure=False  # Allow local HTTP development
+        secure=False  # True in HTTPS production
+    )
+
+    # Set CSRF cookie (readable by JS to include in X-CSRF-Token header)
+    response.set_cookie(
+        key="creator_csrf",
+        value=csrf_token,
+        httponly=False,
+        samesite="lax",
+        secure=False
+    )
+
+    log_auth_event(
+        db,
+        actor_id=user.id,
+        action="AUTH_LOGIN_SUCCESS",
+        details={"username": user.username, "ip": ip}
     )
 
     return {
         "session_token": token,
+        "csrf_token": csrf_token,
         "expires_at": expires.isoformat(),
         "user": {
             "id": user.id,
@@ -170,11 +246,22 @@ def logout(
     response: Response,
     x_session_token: Optional[str] = Header(None),
     creator_session: Optional[str] = Cookie(None),
+    owner: User = Depends(get_current_owner),
     db: Session = Depends(get_db)
 ):
     token = x_session_token or creator_session
     if token:
         db.query(DBSession).filter(DBSession.session_token == token).delete()
         db.commit()
+
     response.delete_cookie(key="creator_session")
+    response.delete_cookie(key="creator_csrf")
+
+    log_auth_event(
+        db,
+        actor_id=owner.id,
+        action="AUTH_LOGOUT",
+        details={"username": owner.username}
+    )
+
     return {"message": "Successfully signed out."}
