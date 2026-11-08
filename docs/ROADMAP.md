@@ -11,32 +11,35 @@ This roadmap tracks progress across all implementation stages defined in Section
 - [x] Architecture Decision Records (`docs/DECISIONS.md`, `docs/decisions/`)
 - [x] Requirements Traceability matrix (`docs/REQUIREMENTS_TRACEABILITY.md`)
 - [x] Test Inventory baseline (`docs/TEST_INVENTORY.md`)
-- [x] Font licensing for Tamil Unicode (`Noto Sans Tamil`, OFL)
-- [ ] Stage 0 Gate: Clean install, lint, type checks, and initial tests pass
+- [x] Font licensing for Tamil Unicode (`Noto Sans Tamil`, OFL) bundled & verified in FFmpeg
+- [x] Stage 0 Gate: Clean install, lint, type checks, and initial tests pass. (PASSED)
 
 ### Stage 1 — Running Foundation & Creator Brain Skeleton
-- [ ] Shared app shell and 15 navigation views
-- [ ] Creator Brain core module boundaries:
+- [x] Shared app shell and 15 navigation views (`apps/web`)
+- [x] Creator Brain core module boundaries:
   - Intent schemas (`IntentRequest`, `ValidatedIntent`)
-  - Plan schemas (`TaskPlan`, `PlanStep`, `PlanDependency`)
+  - Intent parser with Tamil, English, and Tanglish detection
+  - Plan schemas (`TaskPlan`, `PlanStep`) and DAG topological ordering
   - Provider registry (`ProviderRegistry`, status tracking)
   - Creator tool registry (`ToolRegistry`, allowlist policy)
-  - Trace ID and execution context
+  - Policy engine blocking AI approval and direct publishing
+  - Creator memory store (`MemoryManager`) with credential filtering
+  - Trace ID context and execution logging (`TraceRecorder`)
   - Truthful `NOT_CONFIGURED` provider states
-- [ ] Creator-command interface with persisted execution status
-- [ ] FastAPI backend service with health, version, auth, and error contracts
-- [ ] Database layer with SQLAlchemy 2.0 and Alembic migrations
-- [ ] Session auth and owner-only authorization
-- [ ] Structured logging and error handling
-- [ ] Stage 1 Gate: Owner can sign in, create a project, refresh, see persisted data; Creator Brain command interface reports truthful states; no mock-only UI.
+- [x] Creator-command interface with persisted execution status and truthful provider feedback
+- [x] FastAPI backend service with health, version, auth, projects, brain, and system endpoints
+- [x] Database layer with SQLAlchemy 2.0 (PostgreSQL/SQLite dual-mode)
+- [x] Session auth and owner-only authorization
+- [x] Structured logging and error handling
+- [x] Stage 1 Gate: Owner can sign in, create a project, refresh, see persisted data; Creator Brain command interface reports truthful states; no mock-only UI. (PASSED)
 
 ### Stage 2 — Project & Media Ingestion
 - [ ] Project models: `ORIGINAL_CREATION`, `LONG_TO_SHORTS`
 - [ ] Resumable chunked upload sessions with checksum verification
-- [ ] Local PC agent registration and sync handshake
-- [ ] FFprobe technical metadata extraction (duration, codecs, dimensions, audio channels)
+- [ ] Local PC agent/device registration and resumable transfer
+- [ ] Safe FFprobe media metadata extraction (duration, codecs, dimensions, audio channels)
 - [ ] Upload progress, resume/cancel, and failure states
-- [ ] Stage 2 Gate: Resumable test upload completes; metadata and SHA-256 match. **(CHECKPOINT 1)**
+- [ ] Stage 2 Gate: Resumable test upload completes; cloud metadata and SHA-256 match. **(CHECKPOINT 1)**
 
 ### Stage 3 — Long-to-Shorts Intelligence
 - [ ] Transcription provider interfaces and timestamped segment models

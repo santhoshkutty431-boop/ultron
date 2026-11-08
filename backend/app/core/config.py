@@ -1,0 +1,74 @@
+import os
+from pathlib import Path
+from typing import List, Optional
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=str(Path(__file__).resolve().parents[3] / ".env"),
+        env_file_encoding="utf-8",
+        extra="ignore"
+    )
+
+    APP_NAME: str = "CREATOR OS"
+    APP_VERSION: str = "0.1.0"
+    APP_ENV: str = "development"
+    DEBUG: bool = True
+
+    API_PREFIX: str = "/api/v1"
+    APP_BASE_URL: str = "http://localhost:3000"
+    API_BASE_URL: str = "http://localhost:8000"
+
+    # Database: Supports SQLite for zero-dependency local dev and PostgreSQL for staging/prod
+    DATABASE_URL: str = "sqlite:///./creator_os.db"
+
+    # Redis Cache / Rate Limiting
+    REDIS_URL: str = "redis://localhost:6379/0"
+
+    # Temporal Durable Workflows
+    TEMPORAL_ADDRESS: str = "localhost:7233"
+    TEMPORAL_NAMESPACE: str = "default"
+
+    # Storage: S3 / MinIO / Local storage
+    S3_ENDPOINT: Optional[str] = "http://localhost:9000"
+    S3_BUCKET: str = "creator-os-media"
+    S3_ACCESS_KEY_ID: Optional[str] = None
+    S3_SECRET_ACCESS_KEY: Optional[str] = None
+    S3_REGION: str = "us-east-1"
+    LOCAL_STORAGE_DIR: str = str(Path(__file__).resolve().parents[3] / "storage")
+
+    # Security & Keys
+    SESSION_SECRET: str = "creator_os_default_insecure_dev_session_secret_change_me_32b"
+    SECRET_ENCRYPTION_KEY: str = "creator_os_encryption_key_32bytes_sample_dev!"
+
+    # CORS
+    CORS_ORIGINS: List[str] = [
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+        "http://localhost:8000",
+        "http://127.0.0.1:8000"
+    ]
+
+    # Optional AI Providers (Default empty: truthful NOT_CONFIGURED state)
+    TEXT_MODEL_PROVIDER: Optional[str] = None
+    TEXT_MODEL_API_KEY: Optional[str] = None
+    TRANSCRIPTION_PROVIDER: Optional[str] = None
+    TRANSCRIPTION_API_KEY: Optional[str] = None
+    IMAGE_PROVIDER: Optional[str] = None
+    IMAGE_PROVIDER_API_KEY: Optional[str] = None
+    VIDEO_PROVIDER: Optional[str] = None
+    VIDEO_PROVIDER_API_KEY: Optional[str] = None
+    SPEECH_PROVIDER: Optional[str] = None
+    SPEECH_PROVIDER_API_KEY: Optional[str] = None
+
+    # Social OAuth
+    GOOGLE_CLIENT_ID: Optional[str] = None
+    GOOGLE_CLIENT_SECRET: Optional[str] = None
+    META_APP_ID: Optional[str] = None
+    META_APP_SECRET: Optional[str] = None
+    OAUTH_REDIRECT_BASE_URL: str = "http://localhost:8000"
+
+
+settings = Settings()

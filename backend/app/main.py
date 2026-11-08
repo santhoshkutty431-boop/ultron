@@ -1,0 +1,71 @@
+import os
+from contextlib import asynccontextmanager
+from fastapi import FastAPI, Request, status
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from backend.app.api.v1.endpoints import auth, creator_brain, health, projects, system
+from backend.app.core.config import settings
+from backend.app.core.logging import get_logger
+from backend.app.db.models import Base
+from backend.app.db.session import engine
+
+logger = get_logger("creator_os.api")
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Startup: Ensure tables exist
+    logger.info("Initializing CREATOR OS Backend Application...")
+    Base.metadata.create_all(bind=engine)
+    os.makedirs(settings.LOCAL_STORAGE_DIR, exist_ok=True)
+    logger.info(f"Local media storage initialized at {settings.LOCAL_STORAGE_DIR}")
+    yield
+    logger.info("Shutting down CREATOR OS Backend Application...")
+
+
+app = FastAPI(
+    title=settings.APP_NAME,
+    version=settings.APP_VERSION,
+    description="Professional bilingual AI entertainment production platform API",
+    lifespan=lifespan
+)
+
+# CORS Middleware
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.CORS_ORIGINS,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# Exception Handlers
+@app.exception_handler(Exception)
+async def global_exception_handler(request: Request, exc: Exception):
+    logger.error(f"Unhandled exception on {request.method} {request.url.path}: {str(exc)}")
+    return JSONResponse(
+        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        content={
+            "error": "INTERNAL_SERVER_ERROR",
+            "message": "An unexpected server error occurred.",
+            "path": request.url.path
+        }
+    )
+
+
+# Mount v1 Routers
+app.include_router(health.router, prefix=settings.API_PREFIX)
+app.include_router(auth.router, prefix=settings.API_PREFIX)
+app.include_router(projects.router, prefix=settings.API_PREFIX)
+app.include_router(creator_brain.router, prefix=settings.API_PREFIX)
+app.include_router(system.router, prefix=settings.API_PREFIX)
+
+
+@app.get("/")
+def root():
+    return {
+        "app": settings.APP_NAME,
+        "version": settings.APP_VERSION,
+        "docs_url": "/docs",
+        "health_url": f"{settings.API_PREFIX}/health"
+    }

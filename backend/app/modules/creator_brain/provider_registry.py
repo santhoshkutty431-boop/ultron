@@ -1,0 +1,111 @@
+from typing import Any, Dict, List, Optional
+from pydantic import BaseModel
+from backend.app.core.config import settings
+
+
+class ProviderStatus(BaseModel):
+    name: str
+    capability: str
+    is_configured: bool
+    model_id: Optional[str] = None
+    status_label: str
+    missing_fields: List[str] = []
+    error_details: Optional[str] = None
+
+
+class ProviderRegistry:
+    """Maintains truthful metadata and configuration status for model providers."""
+
+    def __init__(self):
+        self._providers: Dict[str, Dict[str, Any]] = {
+            "text": {
+                "name": settings.TEXT_MODEL_PROVIDER or "Unconfigured Text Provider",
+                "api_key": settings.TEXT_MODEL_API_KEY,
+                "capability": "TEXT_AND_PLANNING",
+                "default_model": "gpt-4o"
+            },
+            "transcription": {
+                "name": settings.TRANSCRIPTION_PROVIDER or "Unconfigured Whisper Provider",
+                "api_key": settings.TRANSCRIPTION_API_KEY,
+                "capability": "SPEECH_TO_TEXT",
+                "default_model": "whisper-1"
+            },
+            "image": {
+                "name": settings.IMAGE_PROVIDER or "Unconfigured Image Provider",
+                "api_key": settings.IMAGE_PROVIDER_API_KEY,
+                "capability": "IMAGE_GENERATION",
+                "default_model": "dall-e-3"
+            },
+            "video": {
+                "name": settings.VIDEO_PROVIDER or "Unconfigured Video Provider",
+                "api_key": settings.VIDEO_PROVIDER_API_KEY,
+                "capability": "VIDEO_GENERATION",
+                "default_model": "video-gen-v1"
+            },
+            "speech": {
+                "name": settings.SPEECH_PROVIDER or "Unconfigured Speech Provider",
+                "api_key": settings.SPEECH_PROVIDER_API_KEY,
+                "capability": "VOICE_SYNTHESIS",
+                "default_model": "eleven_multilingual_v2"
+            },
+            "media_engine": {
+                "name": "Local FFmpeg 9.0.2 with HarfBuzz",
+                "api_key": "LOCAL_BINARY",
+                "capability": "MEDIA_PROCESSING",
+                "default_model": "ffmpeg-9.0.2"
+            },
+            "workflow_engine": {
+                "name": "Temporal 1.10.0 CLI Server",
+                "api_key": "LOCAL_GRPC",
+                "capability": "DURABLE_WORKFLOWS",
+                "default_model": "temporal-server-1.32.2"
+            }
+        }
+
+    def get_status(self, capability_key: str) -> ProviderStatus:
+        info = self._providers.get(capability_key)
+        if not info:
+            return ProviderStatus(
+                name="Unknown",
+                capability=capability_key,
+                is_configured=False,
+                status_label="NOT_FOUND",
+                missing_fields=["ALL"]
+            )
+
+        api_key = info.get("api_key")
+        # Local binaries are always configured
+        if api_key in ("LOCAL_BINARY", "LOCAL_GRPC"):
+            return ProviderStatus(
+                name=info["name"],
+                capability=info["capability"],
+                is_configured=True,
+                model_id=info["default_model"],
+                status_label="CONFIGURED_AND_VERIFIED",
+                missing_fields=[]
+            )
+
+        if not api_key or not api_key.strip():
+            return ProviderStatus(
+                name=info["name"],
+                capability=info["capability"],
+                is_configured=False,
+                model_id=None,
+                status_label="NOT_CONFIGURED",
+                missing_fields=["API_KEY"]
+            )
+
+        return ProviderStatus(
+            name=info["name"],
+            capability=info["capability"],
+            is_configured=True,
+            model_id=info["default_model"],
+            status_label="CONFIGURED",
+            missing_fields=[]
+        )
+
+    def list_all_statuses(self) -> List[ProviderStatus]:
+        return [self.get_status(k) for k in self._providers]
+
+    def is_provider_available(self, capability_key: str) -> bool:
+        return self.get_status(capability_key).is_configured

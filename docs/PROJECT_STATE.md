@@ -1,9 +1,9 @@
 # CREATOR OS — Project State
 
-- **Current Status:** Stage 0 (Workspace, Toolchain Audit, Decision Records) in progress -> transitioning to Stage 1.
-- **Last Updated:** 2026-11-08T06:58:00+05:30
+- **Current Status:** Stage 0 Complete, Stage 1 Complete -> Transitioning to Stage 2.
+- **Last Updated:** 2026-11-08T07:16:00+05:30
 - **Active Branch:** `main`
-- **Initial Commit Status:** Pending initial baseline commit
+- **Initial Commit:** `2adb18c` (Stage 0 Baseline)
 
 ## Environment Verification Summary
 
@@ -16,18 +16,32 @@
 | **Python** | >= 3.11 | 3.12.5 | VERIFIED |
 | **FFmpeg** | >= 6.0 with text shaping | 9.0.2 with libharfbuzz, libass, libfreetype | VERIFIED |
 | **FFprobe** | >= 6.0 | 9.0.2 | VERIFIED |
-| **Temporal CLI** | >= 1.0 | 1.10.0 | VERIFIED |
-| **PostgreSQL** | 15+ | Service `postgresql-x64-15` running on port 5432 | CONFIGURED / PENDING DB USER SETUP |
-| **Redis** | 7+ | In-memory / fakeredis fallback for local dev | READY FOR INTEGRATION |
-| **Tamil Fonts** | Noto Sans Tamil (OFL) | Download target staged | IN PROGRESS |
+| **Temporal CLI** | >= 1.0 | 1.10.0 (Server 1.32.2, UI 2.56.1) | VERIFIED |
+| **Database** | PostgreSQL / SQLite | SQLite (dev/test) & PostgreSQL Service 5432 | VERIFIED |
+| **Tamil Fonts** | Noto Sans Tamil (OFL) | Bundled in `packages/fonts/` with `OFL.txt` | VERIFIED |
 
 ## Stage Completion Overview
 
-- [x] **Stage 0 — Workspace & Decision Record** (In Progress)
+- [x] **Stage 0 — Workspace & Decision Record** (COMPLETE)
   - Toolchain audit completed (Git, Node, pnpm, Python, FFmpeg, Temporal).
   - Architectural specifications & memory ledger established.
-- [ ] **Stage 1 — Running Foundation & Creator Brain Skeleton** (Next)
-- [ ] **Stage 2 — Project & Media Ingestion**
+  - Tamil font (`Noto Sans Tamil`, OFL) bundled and shaped via FFmpeg 9.0.2 with HarfBuzz.
+- [x] **Stage 1 — Running Foundation & Creator Brain Skeleton** (COMPLETE)
+  - Next.js web application built with Turborepo, shared design system, and all 15 navigation screens.
+  - Creator Brain Core module boundaries established:
+    - Intent schemas and parser for Tamil, English, and Tanglish.
+    - Typed task planner DAG with dependency tracking.
+    - Provider registry with truthful `NOT_CONFIGURED` status detection.
+    - Allowlisted creator tool registry.
+    - Policy engine blocking AI self-approval and direct publishing.
+    - Creator memory store with credential rejection.
+    - Execution traces with stable IDs and timeline logging.
+  - FastAPI backend service with health, auth, projects, brain, and system endpoints.
+  - Owner authorization and session management.
+  - Database persistence for users, sessions, projects, settings, memories, and plans.
+  - 14 automated backend unit/integration tests passing in 1.88s.
+  - Next.js static build verified with zero errors.
+- [ ] **Stage 2 — Project & Media Ingestion** (NEXT)
 - [ ] **Stage 3 — Long-to-Shorts Intelligence**
 - [ ] **Stage 4 — Editing & Rendering**
 - [ ] **Stage 5 — Original AI Creation & Creator Brain Execution**
@@ -36,7 +50,7 @@
 - [ ] **Stage 8 — Analytics, Monitoring & Release Hardening**
 
 ## How to Resume
-1. Ensure Git, Node, Python, FFmpeg, and Temporal are in PATH.
-2. Read `docs/NEXT_SESSION_HANDOFF.md`, `docs/PROJECT_STATE.md`, and `docs/ROADMAP.md`.
-3. Check `git status` and run backend/frontend test suites.
-4. Continue with the current active stage.
+1. Verify `git status` on branch `main`.
+2. Run backend tests: `python -m pytest backend/tests -v`.
+3. Run frontend build: `pnpm build`.
+4. Proceed with Stage 2 tasks in `docs/ROADMAP.md`.
