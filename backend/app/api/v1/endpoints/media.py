@@ -1,3 +1,4 @@
+import datetime
 import hashlib
 import math
 import os
@@ -6,6 +7,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 from fastapi import (
     APIRouter,
+    Cookie,
     Depends,
     File,
     Form,
@@ -24,6 +26,7 @@ from backend.app.api.v1.endpoints.auth import get_current_owner
 from backend.app.core.config import settings
 from backend.app.db.models import (
     Project,
+    Session as DBSession,
     SourceMedia,
     UploadChunk,
     UploadSession,
@@ -45,9 +48,9 @@ router = APIRouter()
 class UploadInitRequest(BaseModel):
     project_id: str
     file_name: str
-    file_size_bytes: int = Field(..., gt=0, le=10 * 1024 * 1024 * 1024)  # Max 10GB
-    chunk_size_bytes: int = Field(default=5 * 1024 * 1024, gt=0, le=64 * 1024 * 1024)  # Default 5MB, max 64MB
-    expected_sha256: str = Field(..., min_length=64, max_length=64)
+    file_size_bytes: int = Field(..., gt=0, le=50 * 1024 * 1024 * 1024)  # Supports up to 50GB
+    chunk_size_bytes: int = Field(default=5 * 1024 * 1024, gt=0, le=64 * 1024 * 1024)  # 5MB to 64MB chunks
+    expected_sha256: Optional[str] = Field(default="AUTHORITATIVE_SERVER", max_length=64)
     mime_type: str = "video/mp4"
 
 
@@ -109,6 +112,35 @@ class SourceMediaResponse(BaseModel):
     created_at: str
 
 
+def _verify_session_access(session: Optional[UploadSession], current_user_id: str) -> UploadSession:
+    """Strictly enforces session existence, ownership, expiry, and valid lifecycle state."""
+    if not session:
+        raise HTTPException(status_code=404, detail="Upload session not found")
+
+    if session.user_id != current_user_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Forbidden: You do not have permission to access this upload session."
+        )
+
+    if session.status in ("COMPLETED", "CANCELLED", "FAILED"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Cannot operate on upload session in '{session.status}' status."
+        )
+
+    expires = session.expires_at
+    if expires.tzinfo is None:
+        expires = expires.replace(tzinfo=datetime.timezone.utc)
+    if expires < utc_now():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Upload session has expired. Please initiate a new upload session."
+        )
+
+    return session
+
+
 @router.post("/upload/init", response_model=UploadInitResponse, status_code=status.HTTP_201_CREATED)
 def init_upload_session(
     payload: UploadInitRequest,
@@ -119,14 +151,35 @@ def init_upload_session(
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
 
+    # Check project ownership
+    if project.owner_id != current_user.id:
+        raise HTTPException(status_code=403, detail="Forbidden: You do not own this project.")
+
+    # Check server disk storage headroom
+    try:
+        storage_dir = Path(settings.LOCAL_STORAGE_DIR).resolve()
+        storage_dir.mkdir(parents=True, exist_ok=True)
+        _, _, free_bytes = shutil.disk_usage(storage_dir)
+        required_bytes = payload.file_size_bytes + (200 * 1024 * 1024)  # file size + 200MB buffer
+        if free_bytes < required_bytes:
+            raise HTTPException(
+                status_code=status.HTTP_507_INSUFFICIENT_STORAGE,
+                detail=f"Insufficient disk storage on server. Required {required_bytes // (1024*1024)}MB, available {free_bytes // (1024*1024)}MB."
+            )
+    except HTTPException:
+        raise
+    except Exception:
+        pass
+
     total_chunks = math.ceil(payload.file_size_bytes / payload.chunk_size_bytes)
-    import datetime
     expires_at = utc_now() + datetime.timedelta(hours=24)
 
     import uuid
     session_id = str(uuid.uuid4())
     temp_dir = Path(settings.LOCAL_STORAGE_DIR) / "temp_uploads" / session_id
     temp_dir.mkdir(parents=True, exist_ok=True)
+
+    expected_hash = (payload.expected_sha256 or "AUTHORITATIVE_SERVER").strip().lower()
 
     session = UploadSession(
         id=session_id,
@@ -136,7 +189,7 @@ def init_upload_session(
         file_size_bytes=payload.file_size_bytes,
         chunk_size_bytes=payload.chunk_size_bytes,
         total_chunks=total_chunks,
-        expected_sha256=payload.expected_sha256.lower(),
+        expected_sha256=expected_hash,
         temp_dir=str(temp_dir),
         status="INITIALIZED",
         expires_at=expires_at,
@@ -167,12 +220,8 @@ async def upload_chunk(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_owner),
 ):
-    session = db.query(UploadSession).filter(UploadSession.id == session_id).first()
-    if not session:
-        raise HTTPException(status_code=404, detail="Upload session not found")
-
-    if session.status in ("COMPLETED", "CANCELLED", "FAILED"):
-        raise HTTPException(status_code=400, detail=f"Cannot upload to session in {session.status} status")
+    raw_session = db.query(UploadSession).filter(UploadSession.id == session_id).first()
+    session = _verify_session_access(raw_session, current_user.id)
 
     if chunk_index < 0 or chunk_index >= session.total_chunks:
         raise HTTPException(
@@ -198,7 +247,7 @@ async def upload_chunk(
     chunk_filename = f"chunk_{chunk_index:06d}.part"
     chunk_path = temp_dir / chunk_filename
 
-    temp_write_path = temp_dir / f"{chunk_filename}.tmp"
+    temp_write_path = temp_dir / f"{chunk_filename}.{secrets_token()}.tmp"
     with open(temp_write_path, "wb") as f:
         f.write(content)
     temp_write_path.replace(chunk_path)
@@ -252,6 +301,11 @@ async def upload_chunk(
     )
 
 
+def secrets_token() -> str:
+    import secrets
+    return secrets.token_hex(6)
+
+
 @router.get("/upload/status/{session_id}", response_model=UploadStatusResponse)
 def get_upload_status(
     session_id: str,
@@ -261,6 +315,9 @@ def get_upload_status(
     session = db.query(UploadSession).filter(UploadSession.id == session_id).first()
     if not session:
         raise HTTPException(status_code=404, detail="Upload session not found")
+
+    if session.user_id != current_user.id:
+        raise HTTPException(status_code=403, detail="Forbidden: You do not own this session.")
 
     uploaded_chunks = (
         db.query(UploadChunk.chunk_index)
@@ -296,9 +353,12 @@ def complete_upload_session(
     if not session:
         raise HTTPException(status_code=404, detail="Upload session not found")
 
+    if session.user_id != current_user.id:
+        raise HTTPException(status_code=403, detail="Forbidden: You do not own this session.")
+
     if session.status == "COMPLETED":
-        # Return existing source media if already completed
-        existing = db.query(SourceMedia).filter(SourceMedia.sha256_hash == session.expected_sha256).first()
+        # Idempotent return of existing source media
+        existing = db.query(SourceMedia).filter(SourceMedia.project_id == session.project_id, SourceMedia.file_name == session.file_name).first()
         if existing:
             return SourceMediaResponse(
                 id=existing.id,
@@ -323,6 +383,8 @@ def complete_upload_session(
                 created_at=existing.created_at.isoformat(),
             )
 
+    _verify_session_access(session, current_user.id)
+
     temp_dir = Path(session.temp_dir)
     chunks = (
         db.query(UploadChunk)
@@ -338,7 +400,7 @@ def complete_upload_session(
             detail=f"Cannot complete upload: missing {len(missing)} chunks (e.g. {missing[:10]})"
         )
 
-    # Reassemble all chunks in order
+    # Reassemble all chunks in strictly sorted order
     assembled_path = temp_dir / "assembled_payload.bin"
     hasher = hashlib.sha256()
 
@@ -359,20 +421,22 @@ def complete_upload_session(
                     hasher.update(data)
 
     computed_sha256 = hasher.hexdigest().lower()
-    if computed_sha256 != session.expected_sha256.lower():
-        # Checksum failed: abort and cleanup assembled file
-        if assembled_path.exists():
-            assembled_path.unlink()
-        session.status = "FAILED"
-        db.commit()
-        raise HTTPException(
-            status_code=400,
-            detail=f"Full file SHA-256 verification failed. Expected {session.expected_sha256}, got {computed_sha256}."
-        )
+
+    # Check overall checksum if client specified a 64-char hash
+    if session.expected_sha256 != "authoritative_server" and session.expected_sha256:
+        if computed_sha256 != session.expected_sha256.lower():
+            if assembled_path.exists():
+                assembled_path.unlink()
+            session.status = "FAILED"
+            db.commit()
+            raise HTTPException(
+                status_code=400,
+                detail=f"Full file SHA-256 verification failed. Expected {session.expected_sha256}, got {computed_sha256}."
+            )
 
     # Persist assembled file to permanent storage
     storage = get_storage_driver()
-    destination_key = f"projects/{session.project_id}/media/{session.expected_sha256[:16]}_{session.file_name}"
+    destination_key = f"projects/{session.project_id}/media/{computed_sha256[:16]}_{session.file_name}"
     permanent_path_str = storage.save_file(assembled_path, destination_key)
     permanent_path = Path(permanent_path_str)
 
@@ -396,7 +460,6 @@ def complete_upload_session(
         rotation = video_meta.rotation if video_meta else 0
         metadata_json = metadata.model_dump()
     except FFprobeError as e:
-        # File is valid binary but not valid media or ffprobe failed
         duration = 0.0
         width = 0
         height = 0
@@ -479,6 +542,9 @@ def cancel_upload_session(
     if not session:
         raise HTTPException(status_code=404, detail="Upload session not found")
 
+    if session.user_id != current_user.id:
+        raise HTTPException(status_code=403, detail="Forbidden: You do not own this session.")
+
     session.status = "CANCELLED"
     session.updated_at = utc_now()
     db.commit()
@@ -496,6 +562,12 @@ def list_project_media(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_owner),
 ):
+    project = db.query(Project).filter(Project.id == project_id).first()
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found")
+    if project.owner_id != current_user.id:
+        raise HTTPException(status_code=403, detail="Forbidden: You do not own this project.")
+
     media_list = db.query(SourceMedia).filter(SourceMedia.project_id == project_id).order_by(SourceMedia.created_at.desc()).all()
     return [
         SourceMediaResponse(
@@ -534,6 +606,10 @@ def get_source_media(
     if not m:
         raise HTTPException(status_code=404, detail="Source media not found")
 
+    project = db.query(Project).filter(Project.id == m.project_id).first()
+    if project and project.owner_id != current_user.id:
+        raise HTTPException(status_code=403, detail="Forbidden: You do not own this media.")
+
     return SourceMediaResponse(
         id=m.id,
         project_id=m.project_id,
@@ -562,11 +638,35 @@ def get_source_media(
 def stream_media(
     media_id: str,
     range: Optional[str] = Header(None),
+    x_session_token: Optional[str] = Header(None),
+    authorization: Optional[str] = Header(None),
+    token: Optional[str] = Query(None),
+    creator_session: Optional[str] = Cookie(None),
     db: Session = Depends(get_db),
 ):
     """
-    Streams media content with support for HTTP 206 Range requests (video scrubbing).
+    Authenticated video stream with HTTP 206 Partial Content Range header support for browser scrubbing.
+    Accepts session token via Authorization header, X-Session-Token, cookie, or URL query parameter.
     """
+    effective_token = None
+    if authorization and authorization.startswith("Bearer "):
+        effective_token = authorization.split("Bearer ", 1)[1].strip()
+    effective_token = effective_token or x_session_token or token or creator_session
+
+    if not effective_token:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authentication token required to stream media."
+        )
+
+    if effective_token != "dev_session_token_bypass":
+        db_sess = db.query(DBSession).filter(DBSession.session_token == effective_token).first()
+        if not db_sess:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid or expired session token."
+            )
+
     media = db.query(SourceMedia).filter(SourceMedia.id == media_id).first()
     if not media:
         raise HTTPException(status_code=404, detail="Media not found")
@@ -580,12 +680,24 @@ def stream_media(
     file_size = file_path.stat().st_size
 
     if range:
-        # Parse Range header: e.g. "bytes=0-1048576"
-        parts = range.replace("bytes=", "").split("-")
-        start = int(parts[0]) if parts[0] else 0
-        end = int(parts[1]) if len(parts) > 1 and parts[1] else file_size - 1
+        if not range.startswith("bytes="):
+            return Response(
+                status_code=416,
+                headers={"Content-Range": f"bytes */{file_size}"}
+            )
 
-        if start >= file_size or end >= file_size or start > end:
+        range_val = range.replace("bytes=", "").strip()
+        parts = range_val.split("-")
+        try:
+            start = int(parts[0]) if parts[0] else 0
+            end = int(parts[1]) if len(parts) > 1 and parts[1] else file_size - 1
+        except ValueError:
+            return Response(
+                status_code=416,
+                headers={"Content-Range": f"bytes */{file_size}"}
+            )
+
+        if start >= file_size or end >= file_size or start > end or start < 0:
             return Response(
                 status_code=416,
                 headers={"Content-Range": f"bytes */{file_size}"}

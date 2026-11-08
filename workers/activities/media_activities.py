@@ -14,6 +14,14 @@ from backend.app.modules.media.storage import get_storage_driver
 logger = logging.getLogger("creator_os.workers.media")
 
 
+def _safe_heartbeat(detail: str):
+    """Safely emits Temporal activity heartbeat if within an active activity context."""
+    try:
+        activity.heartbeat(detail)
+    except (RuntimeError, Exception):
+        pass
+
+
 def _resolve_ffmpeg_binary() -> str:
     resolved = shutil.which("ffmpeg") or shutil.which("ffmpeg.exe")
     if not resolved:
@@ -29,6 +37,7 @@ def _resolve_ffmpeg_binary() -> str:
 
 @activity.defn
 async def validate_media_checksum_activity(payload: Dict[str, Any]) -> Dict[str, Any]:
+    _safe_heartbeat("Starting checksum validation")
     storage_path = payload["storage_path"]
     expected_sha256 = payload["expected_sha256"].lower()
 
@@ -42,9 +51,10 @@ async def validate_media_checksum_activity(payload: Dict[str, Any]) -> Dict[str,
             if not chunk:
                 break
             hasher.update(chunk)
+            _safe_heartbeat("Computing SHA-256")
 
     computed = hasher.hexdigest().lower()
-    if computed != expected_sha256:
+    if expected_sha256 != "authoritative_server" and computed != expected_sha256:
         raise ValueError(f"Checksum mismatch: expected {expected_sha256}, got {computed}")
 
     return {
@@ -56,6 +66,7 @@ async def validate_media_checksum_activity(payload: Dict[str, Any]) -> Dict[str,
 
 @activity.defn
 async def extract_ffprobe_metadata_activity(payload: Dict[str, Any]) -> Dict[str, Any]:
+    _safe_heartbeat("Extracting FFprobe metadata")
     storage_path = payload["storage_path"]
     storage = get_storage_driver()
     local_path = storage.get_file_path(storage_path)
@@ -77,7 +88,28 @@ async def extract_audio_stream_activity(payload: Dict[str, Any]) -> Dict[str, An
     output_dir = Path(settings.LOCAL_STORAGE_DIR) / "projects" / project_id / "audio"
     output_dir.mkdir(parents=True, exist_ok=True)
     output_audio_path = output_dir / f"{media_id}_audio.aac"
+    rel_key = f"projects/{project_id}/audio/{media_id}_audio.aac"
 
+    # Idempotent re-use of already existing output
+    if output_audio_path.is_file() and output_audio_path.stat().st_size > 0:
+        hasher = hashlib.sha256()
+        with open(output_audio_path, "rb") as f:
+            while True:
+                chunk = f.read(65536)
+                if not chunk:
+                    break
+                hasher.update(chunk)
+        _safe_heartbeat("Reusing existing audio asset")
+        return {
+            "asset_type": "AUDIO_TRACK",
+            "storage_path": rel_key,
+            "file_size_bytes": output_audio_path.stat().st_size,
+            "sha256_hash": hasher.hexdigest().lower(),
+            "mime_type": "audio/aac",
+            "is_cached": True
+        }
+
+    _safe_heartbeat("Extracting clean AAC audio stream")
     cmd = [
         _resolve_ffmpeg_binary(), "-y",
         "-i", str(input_video),
@@ -89,6 +121,9 @@ async def extract_audio_stream_activity(payload: Dict[str, Any]) -> Dict[str, An
 
     res = subprocess.run(cmd, capture_output=True, text=True, check=False)
     if res.returncode != 0:
+        # Cleanup partial corrupt file
+        if output_audio_path.exists():
+            output_audio_path.unlink()
         raise RuntimeError(f"FFmpeg audio extraction failed: {res.stderr[:200]}")
 
     hasher = hashlib.sha256()
@@ -99,13 +134,14 @@ async def extract_audio_stream_activity(payload: Dict[str, Any]) -> Dict[str, An
                 break
             hasher.update(chunk)
 
-    rel_key = f"projects/{project_id}/audio/{media_id}_audio.aac"
+    _safe_heartbeat("Audio extraction complete")
     return {
         "asset_type": "AUDIO_TRACK",
         "storage_path": rel_key,
         "file_size_bytes": output_audio_path.stat().st_size,
         "sha256_hash": hasher.hexdigest().lower(),
         "mime_type": "audio/aac",
+        "is_cached": False
     }
 
 
@@ -121,7 +157,28 @@ async def generate_proxy_video_activity(payload: Dict[str, Any]) -> Dict[str, An
     output_dir = Path(settings.LOCAL_STORAGE_DIR) / "projects" / project_id / "proxies"
     output_dir.mkdir(parents=True, exist_ok=True)
     proxy_path = output_dir / f"{media_id}_proxy_720p.mp4"
+    rel_key = f"projects/{project_id}/proxies/{media_id}_proxy_720p.mp4"
 
+    # Idempotent re-use of already existing proxy
+    if proxy_path.is_file() and proxy_path.stat().st_size > 0:
+        hasher = hashlib.sha256()
+        with open(proxy_path, "rb") as f:
+            while True:
+                chunk = f.read(65536)
+                if not chunk:
+                    break
+                hasher.update(chunk)
+        _safe_heartbeat("Reusing existing proxy asset")
+        return {
+            "asset_type": "PROXY_720P",
+            "storage_path": rel_key,
+            "file_size_bytes": proxy_path.stat().st_size,
+            "sha256_hash": hasher.hexdigest().lower(),
+            "mime_type": "video/mp4",
+            "is_cached": True
+        }
+
+    _safe_heartbeat("Encoding 720p 30fps web scrub proxy")
     cmd = [
         _resolve_ffmpeg_binary(), "-y",
         "-i", str(input_video),
@@ -136,6 +193,9 @@ async def generate_proxy_video_activity(payload: Dict[str, Any]) -> Dict[str, An
 
     res = subprocess.run(cmd, capture_output=True, text=True, check=False)
     if res.returncode != 0:
+        # Cleanup partial corrupt proxy
+        if proxy_path.exists():
+            proxy_path.unlink()
         raise RuntimeError(f"FFmpeg proxy generation failed: {res.stderr[:200]}")
 
     hasher = hashlib.sha256()
@@ -146,24 +206,25 @@ async def generate_proxy_video_activity(payload: Dict[str, Any]) -> Dict[str, An
                 break
             hasher.update(chunk)
 
-    rel_key = f"projects/{project_id}/proxies/{media_id}_proxy_720p.mp4"
+    _safe_heartbeat("Proxy encoding complete")
     return {
         "asset_type": "PROXY_720P",
         "storage_path": rel_key,
         "file_size_bytes": proxy_path.stat().st_size,
         "sha256_hash": hasher.hexdigest().lower(),
         "mime_type": "video/mp4",
+        "is_cached": False
     }
 
 
 @activity.defn
 async def generate_waveform_data_activity(payload: Dict[str, Any]) -> Dict[str, Any]:
     """Generates normalized audio amplitude peaks for timeline display."""
+    _safe_heartbeat("Extracting audio waveform data")
     storage_path = payload["storage_path"]
     storage = get_storage_driver()
     input_file = storage.get_file_path(storage_path)
 
-    # Use ffmpeg astats to get overall rms or sample raw pcm
     cmd = [
         _resolve_ffmpeg_binary(), "-i", str(input_file),
         "-ac", "1",

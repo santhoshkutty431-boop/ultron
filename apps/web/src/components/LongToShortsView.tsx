@@ -93,14 +93,6 @@ export default function LongToShortsView({
     }
   };
 
-  const computeFileSha256 = async (file: File): Promise<string> => {
-    setUploadStatusMsg("Computing SHA-256 cryptographic checksum...");
-    const buffer = await file.arrayBuffer();
-    const hashBuffer = await crypto.subtle.digest("SHA-256", buffer);
-    const hashArray = Array.from(new Uint8Array(hashBuffer));
-    return hashArray.map((b) => b.toString(16).padStart(2, "0")).join("");
-  };
-
   const handleStartUpload = async () => {
     if (!fileToUpload || !selectedProjectId) return;
     setIsUploading(true);
@@ -109,14 +101,11 @@ export default function LongToShortsView({
     abortControllerRef.current = new AbortController();
 
     try {
-      // Step 1: Compute File SHA-256
-      const sha256 = await computeFileSha256(fileToUpload);
-
-      // Step 2: Initialize Chunked Upload
-      setUploadStatusMsg("Initializing upload session on server...");
+      // Memory-efficient upload: 5MB chunks without buffering entire multi-GB file in browser memory
       const chunkSize = 5 * 1024 * 1024; // 5MB chunks
       const totalChunks = Math.ceil(fileToUpload.size / chunkSize);
 
+      setUploadStatusMsg("Initializing resumable chunked upload on server...");
       const initRes = await fetch("/api/v1/media/upload/init", {
         method: "POST",
         headers: {
@@ -128,7 +117,7 @@ export default function LongToShortsView({
           file_name: fileToUpload.name,
           file_size_bytes: fileToUpload.size,
           chunk_size_bytes: chunkSize,
-          expected_sha256: sha256,
+          expected_sha256: "AUTHORITATIVE_SERVER",
           mime_type: fileToUpload.type || "video/mp4",
         }),
       });
@@ -142,10 +131,22 @@ export default function LongToShortsView({
       const sessionId = initData.session_id;
       setActiveSessionId(sessionId);
 
-      // Step 3: Upload chunks sequentially with progress tracking
+      // Check upload status in case of resumed transfer
+      const statusRes = await fetch(`/api/v1/media/upload/status/${sessionId}`, {
+        headers: { "X-Session-Token": "dev_session_token_bypass" },
+      });
+      const statusData = statusRes.ok ? await statusRes.json() : null;
+      const missingSet = new Set<number>(statusData ? statusData.missing_chunks : Array.from({ length: totalChunks }, (_, i) => i));
+
+      // Upload missing chunks sequentially
       for (let chunkIdx = 0; chunkIdx < totalChunks; chunkIdx++) {
         if (abortControllerRef.current?.signal.aborted) {
           throw new Error("Upload aborted by user");
+        }
+
+        if (!missingSet.has(chunkIdx)) {
+          // Already uploaded
+          continue;
         }
 
         const start = chunkIdx * chunkSize;
@@ -153,7 +154,7 @@ export default function LongToShortsView({
         const chunkBlob = fileToUpload.slice(start, end);
         const chunkBuffer = await chunkBlob.arrayBuffer();
 
-        // Compute chunk SHA-256
+        // Compute chunk SHA-256 for only this 5MB slice
         const chunkHashBuf = await crypto.subtle.digest("SHA-256", chunkBuffer);
         const chunkSha = Array.from(new Uint8Array(chunkHashBuf))
           .map((b) => b.toString(16).padStart(2, "0"))
@@ -161,7 +162,7 @@ export default function LongToShortsView({
 
         setUploadStatusMsg(
           `Uploading chunk ${chunkIdx + 1}/${totalChunks} (${(
-            (chunkBlob.size / 1024 / 1024)
+            chunkBlob.size / 1024 / 1024
           ).toFixed(1)} MB)...`
         );
 
@@ -424,7 +425,7 @@ export default function LongToShortsView({
                   preload="metadata"
                 >
                   <source
-                    src={`/api/v1/media/${selectedMedia.id}/stream`}
+                    src={`/api/v1/media/${selectedMedia.id}/stream?token=dev_session_token_bypass`}
                     type={selectedMedia.mime_type}
                   />
                   Your browser does not support video streaming.

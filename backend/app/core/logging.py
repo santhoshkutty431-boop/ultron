@@ -1,12 +1,18 @@
 import logging
 import re
 import sys
-from typing import Any
+from typing import Any, List, Tuple
 
 
-SECRET_PATTERNS = [
-    re.compile(r"(?i)(api[-_]?key|secret|token|password|bearer\s+)([=:\s]+)(['\"][^'\"]+['\"]|[^\s,]+)"),
-    re.compile(r"sk-[a-zA-Z0-9]{20,}")
+SECRET_RULES: List[Tuple[re.Pattern, str]] = [
+    (
+        re.compile(r"(?i)(api[-_]?key|secret|token|password|bearer\s+)([=:\s]+)(['\"][^'\"]+['\"]|[^\s,]+)"),
+        r"\1\2[REDACTED]"
+    ),
+    (
+        re.compile(r"sk-[a-zA-Z0-9]{20,}"),
+        r"sk-...[REDACTED]"
+    )
 ]
 
 
@@ -16,8 +22,8 @@ class SecretSanitizingFormatter(logging.Formatter):
     def format(self, record: logging.LogRecord) -> str:
         orig = super().format(record)
         sanitized = orig
-        for pattern in SECRET_PATTERNS:
-            sanitized = pattern.sub(r"\1\2[REDACTED]", sanitized)
+        for pattern, replacement in SECRET_RULES:
+            sanitized = pattern.sub(replacement, sanitized)
         return sanitized
 
 

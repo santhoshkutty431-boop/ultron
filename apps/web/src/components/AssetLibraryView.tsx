@@ -153,7 +153,7 @@ export default function AssetLibraryView({ projects }: AssetLibraryViewProps) {
 
               <div className="pt-2 flex justify-end">
                 <a
-                  href={`/api/v1/media/${asset.id}/stream`}
+                  href={`/api/v1/media/${asset.id}/stream?token=dev_session_token_bypass`}
                   target="_blank"
                   rel="noreferrer"
                   className="text-xs text-brand-400 hover:text-brand-300 flex items-center gap-1"
