@@ -1,0 +1,200 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: creator_os_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-creator_os}
+      POSTGRES_USER: ${POSTGRES_USER:-creator}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Database password required}
+      PGDATA: /var/lib/postgresql/data/pgdata
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - wal_archive:/var/lib/postgresql/wal_archive
+    deploy:
+      resources:
+        limits:
+          cpus: '2.0'
+          memory: 4096M
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-creator} -d ${POSTGRES_DB:-creator_os}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: creator_os_redis
+    restart: unless-stopped
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:?Redis password required}", "--maxmemory", "512mb", "--maxmemory-policy", "allkeys-lru"]
+    volumes:
+      - redis_data:/data
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 512M
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD}", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  minio:
+    image: minio/minio:latest
+    container_name: creator_os_minio
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY_ID:?MinIO access key required}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_ACCESS_KEY:?MinIO secret key required}
+    volumes:
+      - minio_data:/data
+    deploy:
+      resources:
+        limits:
+          cpus: '1.5'
+          memory: 2048M
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+  backend:
+    build:
+      context: .
+      dockerfile: docker/backend.Dockerfile
+    container_name: creator_os_backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      APP_ENV: production
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-creator}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-creator_os}
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+      S3_ENDPOINT: http://minio:9000
+      S3_BUCKET: ${S3_BUCKET:-creator-os-media}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY}
+      SECRET_ENCRYPTION_KEY: ${SECRET_ENCRYPTION_KEY:?Secret encryption key required}
+      SESSION_SECRET: ${SESSION_SECRET:?Session secret required}
+      TEMPORAL_ADDRESS: temporal:7233
+      META_GRAPH_API_VERSION: ${META_GRAPH_API_VERSION:-v27.0}
+    volumes:
+      - media_storage:/app/storage
+    deploy:
+      resources:
+        limits:
+          cpus: '4.0'
+          memory: 8192M
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/v1/monitoring/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+  backend-worker:
+    build:
+      context: .
+      dockerfile: docker/backend.Dockerfile
+    container_name: creator_os_worker
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    command: ["python", "-m", "backend.app.workers.media_worker"]
+    environment:
+      APP_ENV: production
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-creator}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-creator_os}
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+      TEMPORAL_ADDRESS: temporal:7233
+      SECRET_ENCRYPTION_KEY: ${SECRET_ENCRYPTION_KEY}
+    volumes:
+      - media_storage:/app/storage
+    deploy:
+      resources:
+        limits:
+          cpus: '4.0'
+          memory: 8192M
+
+  postgres-backup:
+    image: postgres:16-alpine
+    container_name: creator_os_backup_cron
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGHOST: postgres
+      PGUSER: ${POSTGRES_USER:-creator}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB:-creator_os}
+    volumes:
+      - backup_storage:/backups
+    entrypoint: |
+      /bin/sh -c '
+      while true; do
+        echo "[*] Creating automated PostgreSQL snapshot at $$(date)..."
+        pg_dump -h postgres -U ${POSTGRES_USER:-creator} -F c -b -v -f /backups/pg_auto_$$(date +%Y%m%d_%H%M%S).dump ${POSTGRES_DB:-creator_os}
+        echo "[*] Pruning snapshots older than 7 days..."
+        find /backups -name "pg_auto_*.dump" -mtime +7 -delete
+        sleep 86400
+      done
+      '
+
+  web:
+    build:
+      context: .
+      dockerfile: docker/web.Dockerfile
+    container_name: creator_os_web
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+    deploy:
+      resources:
+        limits:
+          cpus: '2.0'
+          memory: 2048M
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--spider", "http://localhost:3000/"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: creator_os_caddy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:-creatoros.local}
+      TLS_EMAIL: ${TLS_EMAIL:-admin@creatoros.internal}
+    volumes:
+      - ./docker/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - media_storage:/app/storage:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      backend:
+        condition: service_healthy
+      web:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
+  wal_archive:
+  redis_data:
+  minio_data:
+  media_storage:
+  backup_storage:
+  caddy_data:
+  caddy_config:

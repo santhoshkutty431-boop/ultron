@@ -176,3 +176,74 @@ class DatabaseBackupManager:
         temp_restore.replace(target)
         logger.info(f"Database successfully restored from {backup_path} to {target}")
         return True
+
+
+class ProductionBackupManager:
+    """
+    Unified Production Backup Manager.
+    Automatically detects active database engine (PostgreSQL vs SQLite) from configuration
+    and delegates disaster recovery operations to the appropriate engine manager.
+    """
+
+    def __init__(self, backup_dir: Optional[Path] = None):
+        self.db_url = settings.DATABASE_URL
+        self.is_postgres = "postgres" in self.db_url.lower()
+        self.backup_dir = backup_dir or (Path(settings.LOCAL_STORAGE_DIR) / "backups")
+        self.backup_dir.mkdir(parents=True, exist_ok=True)
+
+        if self.is_postgres:
+            from backend.app.core.postgres_backup import PostgresBackupManager
+            self._pg_manager = PostgresBackupManager(
+                db_url=self.db_url,
+                backup_dir=self.backup_dir / "postgres",
+            )
+            self._sqlite_manager = None
+        else:
+            self._pg_manager = None
+            self._sqlite_manager = DatabaseBackupManager(
+                backup_dir=self.backup_dir / "sqlite",
+            )
+
+    def create_backup(
+        self,
+        custom_name: Optional[str] = None,
+        encrypt: bool = True,
+        offsite_target_dir: Optional[Path] = None,
+    ) -> Dict[str, Any]:
+        """Creates an authenticated, integrity-verified snapshot of the active database."""
+        if self.is_postgres and self._pg_manager:
+            meta = self._pg_manager.create_backup(
+                custom_name=custom_name,
+                encrypt=encrypt,
+                offsite_target_dir=offsite_target_dir,
+            )
+            return meta.to_dict()
+        elif self._sqlite_manager:
+            meta = self._sqlite_manager.create_backup(custom_name=custom_name)
+            return meta.to_dict()
+        raise RuntimeError("No database backup manager configured.")
+
+    def verify_backup(self, backup_path: Path) -> Tuple[bool, Any]:
+        """Runs integrity verification against the specified backup file."""
+        if self.is_postgres and self._pg_manager:
+            return self._pg_manager.verify_backup_integrity(backup_path)
+        elif self._sqlite_manager:
+            return self._sqlite_manager.verify_backup_integrity(backup_path)
+        return False, "No active backup manager"
+
+    def restore_database(
+        self,
+        backup_path: Path,
+        target_path_or_db: Optional[Any] = None,
+    ) -> bool:
+        """Restores a database from backup after verifying integrity."""
+        if self.is_postgres and self._pg_manager:
+            return self._pg_manager.restore_database(
+                backup_path=backup_path,
+                target_db_name=str(target_path_or_db) if target_path_or_db else None,
+            )
+        elif self._sqlite_manager:
+            target = Path(target_path_or_db) if target_path_or_db else None
+            return self._sqlite_manager.restore_database(backup_path=backup_path, target_path=target)
+        return False
+

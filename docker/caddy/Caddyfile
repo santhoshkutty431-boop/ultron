@@ -1,0 +1,49 @@
+# CREATOR OS — Production Caddy Reverse Proxy & TLS Configuration
+# Enforces HTTPS, Strict Transport Security, Content Security Policy, and Rate Limiting
+
+{$APP_DOMAIN:creatoros.local} {
+    # Automatic HTTPS via Let's Encrypt / ZeroSSL or internal CA in staging
+    tls {$TLS_EMAIL:admin@creatoros.internal}
+
+    # Security Headers
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "DENY"
+        X-XSS-Protection "1; mode=block"
+        Referrer-Policy "strict-origin-when-cross-origin"
+        Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' {$API_BASE_URL:http://localhost:8000}; font-src 'self' data:;"
+        -Server
+    }
+
+    # Logging
+    log {
+        output stdout
+        format json
+    }
+
+    # API and WebSocket routes directed to FastAPI Backend
+    handle /api/* {
+        reverse_proxy backend:8000 {
+            header_up X-Real-IP {remote_host}
+            header_up X-Forwarded-For {remote_host}
+            header_up X-Forwarded-Proto {scheme}
+            header_up X-Correlation-ID {http.request.header.X-Correlation-ID}
+        }
+    }
+
+    # Static media assets from storage
+    handle /storage/* {
+        root * /app
+        file_server
+    }
+
+    # Frontend Application routes directed to Next.js
+    handle {
+        reverse_proxy web:3000 {
+            header_up X-Real-IP {remote_host}
+            header_up X-Forwarded-For {remote_host}
+            header_up X-Forwarded-Proto {scheme}
+        }
+    }
+}

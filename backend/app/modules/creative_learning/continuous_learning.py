@@ -216,3 +216,104 @@ class ContinuousCreativeLearningEngine:
         )
         history.append(ver)
         return ver
+
+    def generate_improvement_proposals(
+        self,
+        user_id: str,
+        performance_reports: List[VideoPerformanceReport],
+    ) -> List[Dict[str, Any]]:
+        """
+        Synthesizes objective, actionable creative improvement proposals from verified performance reports.
+        Never fabricates claims; grounds each proposal in concrete observed data points.
+        """
+        if not performance_reports:
+            return [{
+                "category": "DATA_COLLECTION",
+                "priority": "LOW",
+                "action": "Publish initial approved cuts to accumulate audience baseline data.",
+                "rationale": "Insufficient performance records available to formulate empirical optimizations.",
+                "evidence_type": "OBSERVATIONAL_CORRELATION",
+            }]
+
+        proposals = []
+        avg_hook = sum(r.hook_strength_score for r in performance_reports) / len(performance_reports)
+        avg_completion = sum(r.completion_rate_percent for r in performance_reports) / len(performance_reports)
+        avg_engagement = sum(r.engagement_rate for r in performance_reports) / len(performance_reports)
+
+        # Hook optimization rule
+        if avg_hook < 65.0:
+            proposals.append({
+                "category": "HOOK_ACCELERATION",
+                "priority": "HIGH",
+                "action": "Frontload key visual action within first 2.0s and shorten question intro.",
+                "rationale": f"Average hook strength across {len(performance_reports)} videos is {avg_hook:.1f}/100.",
+                "target_metric": "hook_retention_3s",
+                "evidence_type": "OBSERVATIONAL_CORRELATION",
+            })
+
+        # Mid-roll retention / pacing rule
+        if avg_completion < 60.0:
+            proposals.append({
+                "category": "PACING_ENHANCEMENT",
+                "priority": "HIGH",
+                "action": "Increase scene cut frequency and introduce sound-effect punch points at 15s marks.",
+                "rationale": f"Average completion rate is {avg_completion:.1f}% (below 60% standard).",
+                "target_metric": "completion_rate_percent",
+                "evidence_type": "OBSERVATIONAL_CORRELATION",
+            })
+
+        # Engagement / Call to action rule
+        if avg_engagement < 0.08:
+            proposals.append({
+                "category": "ENGAGEMENT_HOOK",
+                "priority": "MEDIUM",
+                "action": "Incorporate open-ended community dilemma questions into the final scene.",
+                "rationale": f"Engagement rate is {avg_engagement * 100:.2f}% (benchmark >= 8.0%).",
+                "target_metric": "engagement_rate",
+                "evidence_type": "OBSERVATIONAL_CORRELATION",
+            })
+
+        return proposals
+
+    def compare_version_performance(
+        self,
+        user_id: str,
+        version_a: str,
+        version_b: str,
+        reports_v_a: List[VideoPerformanceReport],
+        reports_v_b: List[VideoPerformanceReport],
+    ) -> Dict[str, Any]:
+        """
+        Rigorously compares empirical performance between two creative configuration versions.
+        """
+        def _calc_stats(reports: List[VideoPerformanceReport]) -> Dict[str, float]:
+            if not reports:
+                return {"sample_size": 0, "avg_completion": 0.0, "avg_engagement": 0.0, "avg_hook": 0.0}
+            n = len(reports)
+            return {
+                "sample_size": n,
+                "avg_completion": sum(r.completion_rate_percent for r in reports) / n,
+                "avg_engagement": sum(r.engagement_rate for r in reports) / n,
+                "avg_hook": sum(r.hook_strength_score for r in reports) / n,
+            }
+
+        stats_a = _calc_stats(reports_v_a)
+        stats_b = _calc_stats(reports_v_b)
+
+        # Recommendation logic
+        recommendation = "INSUFFICIENT_DATA"
+        if stats_a["sample_size"] >= 2 and stats_b["sample_size"] >= 2:
+            if stats_b["avg_completion"] > stats_a["avg_completion"] and stats_b["avg_hook"] >= stats_a["avg_hook"]:
+                recommendation = f"MAINTAIN_VERSION_{version_b}"
+            elif stats_b["avg_completion"] < stats_a["avg_completion"] - 5.0:
+                recommendation = f"ROLLBACK_TO_VERSION_{version_a}"
+            else:
+                recommendation = "PERFORMANCE_PARITY_CONTINUE_MONITORING"
+
+        return {
+            "version_a": {"version_number": version_a, "metrics": stats_a},
+            "version_b": {"version_number": version_b, "metrics": stats_b},
+            "recommendation": recommendation,
+            "disclaimer": "OBSERVATIONAL_CORRELATION: Variations may reflect organic platform distribution variance.",
+        }
+

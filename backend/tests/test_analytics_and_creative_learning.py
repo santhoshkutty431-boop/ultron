@@ -26,6 +26,7 @@ from backend.app.modules.creative_learning.continuous_learning import Continuous
 from backend.app.modules.creative_learning.performance_intelligence import (
     CreativePerformanceIntelligence,
     EvidenceType,
+    VideoPerformanceReport,
 )
 from backend.app.modules.social.analytics import SocialAnalyticsService
 from backend.app.modules.social.unified_analytics import (
@@ -276,5 +277,131 @@ def test_trend_intelligence_seeds_and_provenance(db_session):
     assert len(opportunities) >= 3
     recent = trend_svc.get_recent_trends("ENTERTAINMENT", limit=5)
     assert len(recent) >= 1
-    assert recent[0].source_service in ("PUBLIC_TRENDS", "YOUTUBE_DATA_API")
+    assert recent[0].source_service in ("PUBLIC_TRENDS", "YOUTUBE_DATA_API", "AUTHORIZED_RSS_FEED", "VERIFIED_OFFLINE_SEEDS")
     assert recent[0].category == "ENTERTAINMENT"
+
+
+def test_live_rss_trend_parsing_and_provenance(db_session, monkeypatch):
+    """Tests live syndicated RSS feed trend parsing and strict provenance storage."""
+    sample_rss_xml = b"""<?xml version="1.0" encoding="UTF-8"?>
+    <rss version="2.0">
+      <channel>
+        <title>Daily Creator Trends</title>
+        <item>
+          <title>Global Cinema VFX Revolution</title>
+          <description>Behind-the-scenes techniques transforming independent production.</description>
+          <pubDate>Sun, 08 Nov 2026 06:00:00 GMT</pubDate>
+          <link>https://example.com/trends/vfx</link>
+        </item>
+      </channel>
+    </rss>"""
+
+    class MockResponse:
+        def read(self):
+            return sample_rss_xml
+        def __enter__(self):
+            return self
+        def __exit__(self, *args):
+            pass
+
+    import urllib.request
+    monkeypatch.setattr(urllib.request, "urlopen", lambda req, timeout=3.0: MockResponse())
+
+    trend_svc = TrendIntelligenceService(db_session)
+    topics = trend_svc.fetch_live_trends_from_rss("https://example.com/feed.xml", category="ENTERTAINMENT")
+    assert len(topics) == 1
+    assert topics[0].topic_title == "Global Cinema VFX Revolution"
+    assert topics[0].source_type.value == "AUTHORIZED_RSS_FEED"
+    assert topics[0].raw_evidence["live_fetched"] is True
+
+    # Test YouTube unconfigured response
+    yt_topics, status = trend_svc.fetch_youtube_popular_trends()
+    assert len(yt_topics) == 0
+    assert "NOT_CONFIGURED" in status
+
+
+def test_creative_improvement_proposals_and_version_comparison(db_session):
+    """Tests empirical proposal generation and rigorous multi-version comparison."""
+    learning_engine = ContinuousCreativeLearningEngine(db_session)
+    user_id = "creator_empirical_test"
+
+    # 1. Test empty reports handling
+    empty_proposals = learning_engine.generate_improvement_proposals(user_id, [])
+    assert len(empty_proposals) == 1
+    assert empty_proposals[0]["category"] == "DATA_COLLECTION"
+
+    # 2. Test generation from underperforming video reports
+    low_perf_reports = [
+        VideoPerformanceReport(
+            project_id="proj_low_1",
+            publishing_job_id="job_low_1",
+            platform="YOUTUBE_SHORTS",
+            views=1000,
+            completion_rate_percent=42.0,  # below 60
+            average_view_duration_seconds=12.0,
+            engagement_rate=0.03,  # below 0.08
+            hook_strength_score=52.0,  # below 65
+            creative_tags={"pacing": "SLOW", "genre": "MYSTERY"},
+        ),
+        VideoPerformanceReport(
+            project_id="proj_low_2",
+            publishing_job_id="job_low_2",
+            platform="YOUTUBE_SHORTS",
+            views=1200,
+            completion_rate_percent=48.0,
+            average_view_duration_seconds=14.0,
+            engagement_rate=0.04,
+            hook_strength_score=58.0,
+            creative_tags={"pacing": "SLOW", "genre": "MYSTERY"},
+        ),
+    ]
+
+    proposals = learning_engine.generate_improvement_proposals(user_id, low_perf_reports)
+    assert len(proposals) == 3
+    categories = [p["category"] for p in proposals]
+    assert "HOOK_ACCELERATION" in categories
+    assert "PACING_ENHANCEMENT" in categories
+    assert "ENGAGEMENT_HOOK" in categories
+    for p in proposals:
+        assert p["evidence_type"] == "OBSERVATIONAL_CORRELATION"
+
+    # 3. Test comparing version A vs improved version B
+    high_perf_reports = [
+        VideoPerformanceReport(
+            project_id="proj_high_1",
+            publishing_job_id="job_high_1",
+            platform="YOUTUBE_SHORTS",
+            views=5000,
+            completion_rate_percent=78.0,
+            average_view_duration_seconds=24.0,
+            engagement_rate=0.12,
+            hook_strength_score=85.0,
+            creative_tags={"pacing": "FAST", "genre": "MYSTERY"},
+        ),
+        VideoPerformanceReport(
+            project_id="proj_high_2",
+            publishing_job_id="job_high_2",
+            platform="YOUTUBE_SHORTS",
+            views=6200,
+            completion_rate_percent=82.0,
+            average_view_duration_seconds=26.0,
+            engagement_rate=0.14,
+            hook_strength_score=90.0,
+            creative_tags={"pacing": "FAST", "genre": "MYSTERY"},
+        ),
+    ]
+
+    comparison = learning_engine.compare_version_performance(
+        user_id=user_id,
+        version_a="v1.0.0",
+        version_b="v1.1.0",
+        reports_v_a=low_perf_reports,
+        reports_v_b=high_perf_reports,
+    )
+
+    assert comparison["recommendation"] == "MAINTAIN_VERSION_v1.1.0"
+    assert comparison["version_b"]["metrics"]["avg_completion"] == 80.0
+    assert comparison["version_a"]["metrics"]["avg_completion"] == 45.0
+    assert "OBSERVATIONAL_CORRELATION" in comparison["disclaimer"]
+
+
