@@ -1,0 +1,18 @@
+{
+  "name": "creator-os",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Professional bilingual AI entertainment production platform",
+  "scripts": {
+    "build": "turbo run build",
+    "dev": "turbo run dev",
+    "lint": "turbo run lint",
+    "test": "turbo run test",
+    "type-check": "turbo run type-check"
+  },
+  "devDependencies": {
+    "turbo": "^2.4.0",
+    "typescript": "^5.7.0"
+  },
+  "packageManager": "pnpm@12.18.0"
+}

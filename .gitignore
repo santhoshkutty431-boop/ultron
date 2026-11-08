@@ -1,0 +1,50 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+__pycache__/
+*.py[cod]
+*$py.class
+*.env
+.venv/
+env/
+venv/
+ENV/
+
+# Build and distribution
+dist/
+build/
+.next/
+out/
+*.egg-info/
+.eggs/
+
+# IDE and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+
+# Logs and databases
+*.log
+*.sqlite
+*.sqlite3
+*.db
+local_storage/
+uploads/
+renders/
+
+# Test coverage and caches
+.pytest_cache/
+.coverage
+htmlcov/
+.turbo/
+.eslintcache
+
+# Sensitive credentials
+.env
+.env.local
+.env.production
+*.pem
+*.key

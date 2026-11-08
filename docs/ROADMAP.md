@@ -1,0 +1,85 @@
+# CREATOR OS — Implementation Roadmap
+
+This roadmap tracks progress across all implementation stages defined in Section 17 of `CREATOR_OS_START_TO_FINISH_BUILDER_PROJECT.md`.
+
+## Stage Checklist
+
+### Stage 0 — Workspace & Decision Record
+- [x] Workspace inspection and dependency audit
+- [x] Toolchain setup: Git 2.56, Node 20, pnpm 12, Python 3.12, FFmpeg 9.0.2, Temporal 1.10.0
+- [x] Monorepo structure, `.gitignore`, `.editorconfig`, `.env.example`, `README.md`
+- [x] Architecture Decision Records (`docs/DECISIONS.md`, `docs/decisions/`)
+- [x] Requirements Traceability matrix (`docs/REQUIREMENTS_TRACEABILITY.md`)
+- [x] Test Inventory baseline (`docs/TEST_INVENTORY.md`)
+- [x] Font licensing for Tamil Unicode (`Noto Sans Tamil`, OFL)
+- [ ] Stage 0 Gate: Clean install, lint, type checks, and initial tests pass
+
+### Stage 1 — Running Foundation & Creator Brain Skeleton
+- [ ] Shared app shell and 15 navigation views
+- [ ] Creator Brain core module boundaries:
+  - Intent schemas (`IntentRequest`, `ValidatedIntent`)
+  - Plan schemas (`TaskPlan`, `PlanStep`, `PlanDependency`)
+  - Provider registry (`ProviderRegistry`, status tracking)
+  - Creator tool registry (`ToolRegistry`, allowlist policy)
+  - Trace ID and execution context
+  - Truthful `NOT_CONFIGURED` provider states
+- [ ] Creator-command interface with persisted execution status
+- [ ] FastAPI backend service with health, version, auth, and error contracts
+- [ ] Database layer with SQLAlchemy 2.0 and Alembic migrations
+- [ ] Session auth and owner-only authorization
+- [ ] Structured logging and error handling
+- [ ] Stage 1 Gate: Owner can sign in, create a project, refresh, see persisted data; Creator Brain command interface reports truthful states; no mock-only UI.
+
+### Stage 2 — Project & Media Ingestion
+- [ ] Project models: `ORIGINAL_CREATION`, `LONG_TO_SHORTS`
+- [ ] Resumable chunked upload sessions with checksum verification
+- [ ] Local PC agent registration and sync handshake
+- [ ] FFprobe technical metadata extraction (duration, codecs, dimensions, audio channels)
+- [ ] Upload progress, resume/cancel, and failure states
+- [ ] Stage 2 Gate: Resumable test upload completes; metadata and SHA-256 match. **(CHECKPOINT 1)**
+
+### Stage 3 — Long-to-Shorts Intelligence
+- [ ] Transcription provider interfaces and timestamped segment models
+- [ ] Tamil, English, and Tanglish language detection
+- [ ] Scene and shot boundary detection
+- [ ] Multi-signal highlight candidate generation (hook, retention, punchline)
+- [ ] Candidate review, ranking, deduplication, and trimming
+- [ ] Stage 3 Gate: Test video produces inspectable timestamped candidates; context is preserved.
+
+### Stage 4 — Editing & Rendering
+- [ ] Clip edit-decision list (EDL) model
+- [ ] 9:16 vertical crop/reframe, captions, audio mixing, safe areas
+- [ ] FFmpeg worker tasks with libharfbuzz Tamil shaping
+- [ ] Immutable video versions, media hashes, render checkpoints
+- [ ] Stage 4 Gate: Selected clip renders to valid MP4; edit changes create new immutable version without overwriting prior version.
+
+### Stage 5 — Original AI Creation & Creator Brain Execution
+- [ ] Brief-to-script and storyboard workflows
+- [ ] Creator Brain complete planning, routing, tool invocation, and memory lifecycle
+- [ ] Evaluation and schema validation
+- [ ] Image, video, speech, and sound effect provider adapters
+- [ ] Rights, provenance, and generation cost estimation
+- [ ] Stage 5 Gate: Creator Brain executes end-to-end original workflow or safely reports unconfigured providers. **(CHECKPOINT 2)**
+
+### Stage 6 — Approval Center
+- [ ] Immutable approval snapshot bound to media SHA-256, metadata, destination, method, schedule
+- [ ] Backend approval gateway enforcement on all publishing paths
+- [ ] Invalidation engine: edits invalidate approval
+- [ ] Revocation and audit trails
+- [ ] Stage 6 Gate: Backend rejects any publishing dispatch lacking a valid, unrevoked matching approval.
+
+### Stage 7 — Social Integrations & Manual Export
+- [ ] Full `MANUAL_EXPORT` package generator (MP4, metadata manifest, SRT/VTT, ZIP, checklist)
+- [ ] Copy-to-clipboard, direct download, and external portal launch
+- [ ] YouTube Shorts official API adapter with OAuth & capability detection
+- [ ] Instagram Reels official API adapter with Graph API & capability detection
+- [ ] Remote upload status polling and reconciliation
+- [ ] Stage 7 Gate: Manual export works without social credentials; missing approval rejects API dispatch.
+
+### Stage 8 — Analytics, Monitoring & Release Hardening
+- [ ] Verified analytics ingest (real data only, missing permissions disclosed)
+- [ ] Cost and provider quota accounting with budget limits
+- [ ] Health monitoring, worker queues, error capture, recovery playbooks
+- [ ] Comprehensive test suite reaching target of 1,000+ distinct cases
+- [ ] Release checklist verification
+- [ ] Stage 8 Gate: Complete release checklist verified; all gates passed. **(CHECKPOINT 3)**
