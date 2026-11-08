@@ -1,14 +1,21 @@
 import sqlite3
 from sqlalchemy import text
 from backend.app.core.logging import get_logger
+from backend.app.db.bridge_migrations import upgrade_bridge_schema
 
 logger = get_logger("creator_os.db.migrations")
 
 
 def run_sqlite_migrations(engine):
     """
-    Ensures newly added columns exist in existing SQLite database tables without data loss.
+    Ensures newly added columns and bridge tables exist without data loss.
     """
+    # 1. Ensure Bridge schema tables are provisioned
+    try:
+        upgrade_bridge_schema(engine)
+    except Exception as e:
+        logger.warning(f"Bridge schema migration check failed: {e}")
+
     if "sqlite" not in str(engine.url):
         return
 

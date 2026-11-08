@@ -12,6 +12,7 @@ from sqlalchemy import (
     JSON,
     String,
     Text,
+    UniqueConstraint,
 )
 from sqlalchemy.orm import relationship
 from backend.app.db.session import Base
@@ -985,3 +986,169 @@ class OAuthState(Base):
     is_used = Column(Boolean, default=False, nullable=False)
 
     created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+
+# ==============================================================================
+# THREE-WAY INTELLIGENCE BRIDGE (ChatGPT x Creator OS x Antigravity)
+# ==============================================================================
+
+class BridgeClient(Base):
+    __tablename__ = "bridge_clients"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    client_name = Column(String(100), unique=True, nullable=False, index=True)
+    client_role = Column(String(50), nullable=False, index=True)  # STRATEGIC_REVIEWER, IMPLEMENTER, OWNER
+    description = Column(Text, nullable=True)
+    is_active = Column(Boolean, default=True, nullable=False)
+    rate_limit_per_minute = Column(Integer, default=60, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
+    updated_at = Column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)
+
+    tokens = relationship("BridgeClientToken", back_populates="client", cascade="all, delete-orphan")
+    created_tasks = relationship("BridgeTask", foreign_keys="BridgeTask.created_by_client_id", back_populates="created_by_client")
+    assigned_tasks = relationship("BridgeTask", foreign_keys="BridgeTask.assigned_to_client_id", back_populates="assigned_to_client")
+    claimed_tasks = relationship("BridgeTask", foreign_keys="BridgeTask.claimed_by_client_id", back_populates="claimed_by_client")
+    reviews = relationship("BridgeTaskReview", back_populates="reviewer_client")
+    audit_logs = relationship("BridgeAuditLog", back_populates="client")
+
+
+class BridgeClientToken(Base):
+    __tablename__ = "bridge_client_tokens"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    client_id = Column(String(36), ForeignKey("bridge_clients.id", ondelete="CASCADE"), nullable=False, index=True)
+    token_hash = Column(String(255), unique=True, nullable=False, index=True)
+    token_prefix = Column(String(16), nullable=False, index=True)
+    token_name = Column(String(100), nullable=False)
+    scopes = Column(JSON, nullable=False)  # list of authorized scopes
+    is_revoked = Column(Boolean, default=False, nullable=False)
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+    last_used_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+    client = relationship("BridgeClient", back_populates="tokens")
+
+
+class BridgeTask(Base):
+    __tablename__ = "bridge_tasks"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    task_number = Column(String(50), unique=True, nullable=False, index=True)
+    project_id = Column(String(36), ForeignKey("projects.id", ondelete="CASCADE"), nullable=True, index=True)
+    title = Column(String(255), nullable=False)
+    description = Column(Text, nullable=False)
+    phase = Column(String(50), default="DEVELOPMENT", nullable=False, index=True)
+    status = Column(String(50), default="PROPOSED", nullable=False, index=True)
+    priority = Column(String(20), default="MEDIUM", nullable=False, index=True)
+    created_by_client_id = Column(String(36), ForeignKey("bridge_clients.id"), nullable=False, index=True)
+    assigned_to_client_id = Column(String(36), ForeignKey("bridge_clients.id"), nullable=True, index=True)
+    claimed_by_client_id = Column(String(36), ForeignKey("bridge_clients.id"), nullable=True, index=True)
+    claimed_at = Column(DateTime(timezone=True), nullable=True)
+    lease_expires_at = Column(DateTime(timezone=True), nullable=True)
+    last_heartbeat_at = Column(DateTime(timezone=True), nullable=True)
+    retry_count = Column(Integer, default=0, nullable=False)
+    max_retries = Column(Integer, default=3, nullable=False)
+    requirements = Column(JSON, nullable=True)
+    target_files = Column(JSON, nullable=True)
+    idempotency_key = Column(String(128), unique=True, nullable=True, index=True)
+    payload_hash = Column(String(64), nullable=False)
+    version = Column(Integer, default=1, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
+    updated_at = Column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)
+
+    project = relationship("Project")
+    created_by_client = relationship("BridgeClient", foreign_keys=[created_by_client_id], back_populates="created_tasks")
+    assigned_to_client = relationship("BridgeClient", foreign_keys=[assigned_to_client_id], back_populates="assigned_tasks")
+    claimed_by_client = relationship("BridgeClient", foreign_keys=[claimed_by_client_id], back_populates="claimed_tasks")
+    evidence = relationship("BridgeTaskEvidence", back_populates="task", cascade="all, delete-orphan")
+    reviews = relationship("BridgeTaskReview", back_populates="task", cascade="all, delete-orphan")
+    events = relationship("BridgeTaskEvent", back_populates="task", cascade="all, delete-orphan", order_by="BridgeTaskEvent.created_at")
+    dependencies = relationship("BridgeTaskDependency", foreign_keys="BridgeTaskDependency.task_id", back_populates="task", cascade="all, delete-orphan")
+    dependents = relationship("BridgeTaskDependency", foreign_keys="BridgeTaskDependency.depends_on_task_id", back_populates="depends_on_task", cascade="all, delete-orphan")
+
+
+class BridgeTaskDependency(Base):
+    __tablename__ = "bridge_task_dependencies"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    task_id = Column(String(36), ForeignKey("bridge_tasks.id", ondelete="CASCADE"), nullable=False, index=True)
+    depends_on_task_id = Column(String(36), ForeignKey("bridge_tasks.id", ondelete="CASCADE"), nullable=False, index=True)
+    dependency_type = Column(String(50), default="BLOCKS", nullable=False)  # BLOCKS, RELATES_TO
+    created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint("task_id", "depends_on_task_id", name="uq_bridge_task_dependencies"),
+    )
+
+    task = relationship("BridgeTask", foreign_keys=[task_id], back_populates="dependencies")
+    depends_on_task = relationship("BridgeTask", foreign_keys=[depends_on_task_id], back_populates="dependents")
+
+
+class BridgeTaskEvidence(Base):
+    __tablename__ = "bridge_task_evidence"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    task_id = Column(String(36), ForeignKey("bridge_tasks.id", ondelete="CASCADE"), nullable=False, index=True)
+    submitted_by_client_id = Column(String(36), ForeignKey("bridge_clients.id"), nullable=False, index=True)
+    commit_hash = Column(String(64), nullable=False, index=True)
+    branch_name = Column(String(100), default="main", nullable=False)
+    modified_files = Column(JSON, nullable=False)
+    tests_passed = Column(Integer, default=0, nullable=False)
+    tests_failed = Column(Integer, default=0, nullable=False)
+    tests_skipped = Column(Integer, default=0, nullable=False)
+    execution_duration_sec = Column(Float, default=0.0, nullable=False)
+    test_output_summary = Column(Text, nullable=True)
+    verification_status = Column(String(50), default="VERIFIED", nullable=False)
+    submitted_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+    task = relationship("BridgeTask", back_populates="evidence")
+    submitted_by_client = relationship("BridgeClient")
+
+
+class BridgeTaskReview(Base):
+    __tablename__ = "bridge_task_reviews"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    task_id = Column(String(36), ForeignKey("bridge_tasks.id", ondelete="CASCADE"), nullable=False, index=True)
+    reviewer_client_id = Column(String(36), ForeignKey("bridge_clients.id"), nullable=False, index=True)
+    verdict = Column(String(50), nullable=False)  # APPROVE, REQUEST_CHANGES, COMMENT, REJECT
+    review_comments = Column(Text, nullable=False)
+    suggested_improvements = Column(JSON, nullable=True)
+    reviewed_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+    task = relationship("BridgeTask", back_populates="reviews")
+    reviewer_client = relationship("BridgeClient", back_populates="reviews")
+
+
+class BridgeTaskEvent(Base):
+    __tablename__ = "bridge_task_events"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    task_id = Column(String(36), ForeignKey("bridge_tasks.id", ondelete="CASCADE"), nullable=False, index=True)
+    actor_client_id = Column(String(36), ForeignKey("bridge_clients.id"), nullable=True, index=True)
+    event_type = Column(String(50), nullable=False, index=True)  # TASK_CREATED, STATUS_CHANGED, TASK_CLAIMED, LEASE_RENEWED, EVIDENCE_SUBMITTED, REVIEW_SUBMITTED, BLOCKER_REPORTED, RETRY_ATTEMPTED
+    from_status = Column(String(50), nullable=True)
+    to_status = Column(String(50), nullable=True)
+    details = Column(JSON, nullable=True)
+    created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+    task = relationship("BridgeTask", back_populates="events")
+    actor_client = relationship("BridgeClient")
+
+
+class BridgeAuditLog(Base):
+    __tablename__ = "bridge_audit_logs"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    client_id = Column(String(36), ForeignKey("bridge_clients.id"), nullable=True, index=True)
+    client_role = Column(String(50), nullable=True, index=True)
+    action = Column(String(100), nullable=False, index=True)
+    resource_type = Column(String(100), nullable=False)
+    resource_id = Column(String(100), nullable=True)
+    ip_address = Column(String(45), nullable=True)
+    status_code = Column(Integer, default=200, nullable=False)
+    latency_ms = Column(Integer, default=0, nullable=False)
+    details = Column(JSON, nullable=True)
+    timestamp = Column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+    client = relationship("BridgeClient", back_populates="audit_logs")
