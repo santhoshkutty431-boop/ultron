@@ -1,11 +1,14 @@
 # CREATOR OS — Project State
 
-- **Current Status:** Stage 0 Complete, Stage 1 Verified & Remediated -> Entering Stage 2.
-- **Last Updated:** 2026-11-08T07:35:00+05:30
+- **Current Status:** Stage 0 Complete, Stage 1 Complete, Stage 2 Complete -> **CHECKPOINT 1 PASSED** -> Transitioning to Stage 3.
+- **Last Updated:** 2026-11-08T07:48:00+05:30
 - **Active Branch:** `main`
 - **Baseline Commit:** `2adb18c` (Stage 0 Baseline)
 - **Foundation Commit:** `4e3feb5` (Stage 1 Running Foundation)
-- **Remediation & Hardening:** Node.js 26.13.0 LTS, Next.js 16.4.5 Turbopack, React 19, Argon2id, Rate Limiting, CSRF, libass/HarfBuzz pixel verification.
+- **Remediation Commit:** `ae79f28` (Stage 1 Remediation & Hardening)
+- **Checkpoint 1 Commit:** (Pending Stage 2 Commit)
+- **Automated Tests Passing:** **53/53 passed** (100% pass rate in 10.04s)
+- **Web App Status:** Next.js 16.4.5 Turbopack + React 19 production build succeeded (0 errors, 0 audit vulnerabilities)
 
 ## Environment Verification Summary
 
@@ -38,15 +41,21 @@
     - Policy engine blocking AI self-approval and direct publishing.
     - Creator memory store with credential rejection.
     - Execution traces with stable IDs and timeline logging.
-  - FastAPI backend service with health, auth, projects, brain, and system endpoints.
   - Security hardening: Argon2id password hashing, sliding-window rate limiter (5 fails/300s), AES-256-GCM HKDF encryption, CSRF protection, audit logging.
   - Verified FFmpeg subtitle rendering using `libass` + `HarfBuzz-ng 14.4.0 (COMPLEX)` on 720x1280 9:16 video (`tests/fixtures/media/test_subtitles.ass`) with 34,651 text pixels verified via PIL.
-  - 31 automated backend unit/integration tests passing in 5.06s.
-  - Next.js static build verified with zero errors, 0 vulnerabilities in `pnpm audit`.
-- [ ] **Stage 2 — Project & Media Ingestion** (IN PROGRESS)
-- [ ] **Stage 3 — Long-to-Shorts Intelligence**
+- [x] **Stage 2 — Project & Media Ingestion** (COMPLETE — **CHECKPOINT 1 PASSED**)
+  - Project types: `ORIGINAL_CREATION`, `LONG_TO_SHORTS`.
+  - Storage drivers: `LocalStorageDriver` with directory traversal protection and S3 driver contract.
+  - Safe `FFprobeExtractor` parsing container format, duration, size, video dimensions, aspect ratio, frame rate, rotation, and audio streams.
+  - Resumable chunked upload API with SHA-256 validation, resume support, and cancel cleanup.
+  - HTTP 206 Partial Content video streaming for browser timeline scrubbing.
+  - Windows PC companion agent CLI (`packages/pc-agent/creator_pc_agent.py`) with device pairing, heartbeat, and resumable upload.
+  - Temporal durable workflow (`MediaIngestionWorkflow`) and activities for checksum, metadata, clean audio extraction, 720p proxy generation, and waveform peaks.
+  - Frontend `LongToShortsView` and `AssetLibraryView` connected to real backend endpoints.
+  - Full Stage 2 test suite (22 new tests, 53 total passing).
+- [ ] **Stage 3 — Long-to-Shorts Intelligence** (NEXT)
 - [ ] **Stage 4 — Editing & Rendering**
-- [ ] **Stage 5 — Original AI Creation & Creator Brain Execution**
+- [ ] **Stage 5 — Original AI Creation & Creator Brain Execution** (CHECKPOINT 2)
 - [ ] **Stage 6 — Approval Center**
 - [ ] **Stage 7 — Social Integrations & Manual Export**
-- [ ] **Stage 8 — Analytics, Monitoring & Release Hardening**
+- [ ] **Stage 8 — Analytics, Monitoring & Release Hardening** (CHECKPOINT 3)

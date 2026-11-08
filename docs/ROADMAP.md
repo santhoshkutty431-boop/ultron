@@ -34,12 +34,14 @@ This roadmap tracks progress across all implementation stages defined in Section
 - [x] Stage 1 Gate: Owner can sign in, create a project, refresh, see persisted data; Creator Brain command interface reports truthful states; no mock-only UI. (PASSED)
 
 ### Stage 2 — Project & Media Ingestion
-- [ ] Project models: `ORIGINAL_CREATION`, `LONG_TO_SHORTS`
-- [ ] Resumable chunked upload sessions with checksum verification
-- [ ] Local PC agent/device registration and resumable transfer
-- [ ] Safe FFprobe media metadata extraction (duration, codecs, dimensions, audio channels)
-- [ ] Upload progress, resume/cancel, and failure states
-- [ ] Stage 2 Gate: Resumable test upload completes; cloud metadata and SHA-256 match. **(CHECKPOINT 1)**
+- [x] Project models: `ORIGINAL_CREATION`, `LONG_TO_SHORTS`
+- [x] Resumable chunked upload sessions with checksum verification (`POST /api/v1/media/upload/*`)
+- [x] Local storage driver with directory traversal prevention & S3 adapter interface
+- [x] Local PC agent/device registration, token auth, heartbeat, and resumable transfer (`packages/pc-agent`)
+- [x] Safe FFprobe media metadata extraction (duration, codecs, dimensions, aspect ratio, frame rate, audio channels)
+- [x] Temporal durable workflow & activities for audio extraction, 720p proxy generation, and waveform peaks
+- [x] Upload progress, resume/cancel, failure states, and HTML5 video streaming with Range request scrubbing
+- [x] Stage 2 Gate: Resumable test upload completes; cloud metadata and SHA-256 match. **(CHECKPOINT 1 — PASSED)**
 
 ### Stage 3 — Long-to-Shorts Intelligence
 - [ ] Transcription provider interfaces and timestamped segment models

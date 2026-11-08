@@ -2,6 +2,7 @@ import datetime
 import uuid
 from typing import Any, Dict
 from sqlalchemy import (
+    BigInteger,
     Boolean,
     Column,
     DateTime,
@@ -38,6 +39,7 @@ class User(Base):
 
     sessions = relationship("Session", back_populates="user", cascade="all, delete-orphan")
     projects = relationship("Project", back_populates="owner")
+    devices = relationship("Device", back_populates="user", cascade="all, delete-orphan")
 
 
 class Session(Base):
@@ -58,12 +60,19 @@ class Device(Base):
     __tablename__ = "devices"
 
     id = Column(String(36), primary_key=True, default=generate_uuid)
+    user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True)
     device_name = Column(String(100), nullable=False)
     device_type = Column(String(50), default="WINDOWS_PC", nullable=False)
+    device_token_hash = Column(String(128), nullable=True, index=True)
+    client_version = Column(String(50), default="1.0.0", nullable=False)
     public_key = Column(Text, nullable=True)
+    ip_address = Column(String(45), nullable=True)
+    capabilities = Column(JSON, nullable=True)
     is_revoked = Column(Boolean, default=False, nullable=False)
     last_heartbeat = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+    user = relationship("User", back_populates="devices")
 
 
 class Project(Base):
@@ -81,6 +90,9 @@ class Project(Base):
 
     owner = relationship("User", back_populates="projects")
     settings = relationship("ProjectSettings", uselist=False, back_populates="project", cascade="all, delete-orphan")
+    source_media = relationship("SourceMedia", back_populates="project", cascade="all, delete-orphan")
+    media_assets = relationship("MediaAsset", back_populates="project", cascade="all, delete-orphan")
+    upload_sessions = relationship("UploadSession", back_populates="project", cascade="all, delete-orphan")
 
 
 class ProjectSettings(Base):
@@ -96,6 +108,91 @@ class ProjectSettings(Base):
     custom_instructions = Column(Text, nullable=True)
 
     project = relationship("Project", back_populates="settings")
+
+
+class SourceMedia(Base):
+    __tablename__ = "source_media"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    project_id = Column(String(36), ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True)
+    file_name = Column(String(255), nullable=False)
+    file_size_bytes = Column(BigInteger, nullable=False)
+    storage_path = Column(String(512), nullable=False)
+    sha256_hash = Column(String(64), nullable=False, index=True)
+    mime_type = Column(String(100), default="video/mp4", nullable=False)
+    duration_seconds = Column(Float, default=0.0, nullable=False)
+    width = Column(Integer, default=0, nullable=False)
+    height = Column(Integer, default=0, nullable=False)
+    aspect_ratio = Column(String(20), default="16:9", nullable=False)
+    frame_rate = Column(Float, default=0.0, nullable=False)
+    video_codec = Column(String(50), nullable=True)
+    audio_codec = Column(String(50), nullable=True)
+    audio_channels = Column(Integer, default=2, nullable=False)
+    audio_sample_rate = Column(Integer, default=44100, nullable=False)
+    overall_bitrate = Column(Integer, nullable=True)
+    rotation = Column(Integer, default=0, nullable=False)
+    status = Column(String(50), default="READY", nullable=False)  # READY, PROCESSING, FAILED
+    metadata_json = Column(JSON, nullable=True)
+    created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
+    updated_at = Column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)
+
+    project = relationship("Project", back_populates="source_media")
+    assets = relationship("MediaAsset", back_populates="source_media", cascade="all, delete-orphan")
+
+
+class UploadSession(Base):
+    __tablename__ = "upload_sessions"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    project_id = Column(String(36), ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id = Column(String(36), ForeignKey("users.id"), nullable=False)
+    file_name = Column(String(255), nullable=False)
+    file_size_bytes = Column(BigInteger, nullable=False)
+    chunk_size_bytes = Column(Integer, nullable=False)
+    total_chunks = Column(Integer, nullable=False)
+    expected_sha256 = Column(String(64), nullable=False)
+    temp_dir = Column(String(512), nullable=False)
+    status = Column(String(50), default="INITIALIZED", nullable=False)  # INITIALIZED, UPLOADING, COMPLETED, FAILED, CANCELLED
+    created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
+    updated_at = Column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+
+    project = relationship("Project", back_populates="upload_sessions")
+    chunks = relationship("UploadChunk", back_populates="upload_session", cascade="all, delete-orphan")
+
+
+class UploadChunk(Base):
+    __tablename__ = "upload_chunks"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    upload_session_id = Column(String(36), ForeignKey("upload_sessions.id", ondelete="CASCADE"), nullable=False, index=True)
+    chunk_index = Column(Integer, nullable=False)
+    offset_bytes = Column(BigInteger, nullable=False)
+    chunk_size_bytes = Column(Integer, nullable=False)
+    sha256_hash = Column(String(64), nullable=False)
+    temp_chunk_path = Column(String(512), nullable=False)
+    is_verified = Column(Boolean, default=True, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+    upload_session = relationship("UploadSession", back_populates="chunks")
+
+
+class MediaAsset(Base):
+    __tablename__ = "media_assets"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    project_id = Column(String(36), ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True)
+    source_media_id = Column(String(36), ForeignKey("source_media.id", ondelete="CASCADE"), nullable=True, index=True)
+    asset_type = Column(String(50), nullable=False)  # ORIGINAL_VIDEO, AUDIO_TRACK, PROXY_720P, PROXY_480P, WAVEFORM_JSON, THUMBNAIL
+    storage_path = Column(String(512), nullable=False)
+    file_size_bytes = Column(BigInteger, nullable=False)
+    sha256_hash = Column(String(64), nullable=False)
+    mime_type = Column(String(100), nullable=False)
+    metadata_json = Column(JSON, nullable=True)
+    created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+    project = relationship("Project", back_populates="media_assets")
+    source_media = relationship("SourceMedia", back_populates="assets")
 
 
 class CreatorMemory(Base):

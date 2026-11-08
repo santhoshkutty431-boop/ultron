@@ -3,7 +3,15 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from backend.app.api.v1.endpoints import auth, creator_brain, health, projects, system
+from backend.app.api.v1.endpoints import (
+    auth,
+    creator_brain,
+    devices,
+    health,
+    media,
+    projects,
+    system,
+)
 from backend.app.core.config import settings
 from backend.app.core.logging import get_logger
 from backend.app.db.models import Base
@@ -57,6 +65,8 @@ async def global_exception_handler(request: Request, exc: Exception):
 app.include_router(health.router, prefix=settings.API_PREFIX)
 app.include_router(auth.router, prefix=settings.API_PREFIX)
 app.include_router(projects.router, prefix=settings.API_PREFIX)
+app.include_router(media.router, prefix=f"{settings.API_PREFIX}/media", tags=["media"])
+app.include_router(devices.router, prefix=f"{settings.API_PREFIX}/devices", tags=["devices"])
 app.include_router(creator_brain.router, prefix=settings.API_PREFIX)
 app.include_router(system.router, prefix=settings.API_PREFIX)
 

@@ -53,11 +53,16 @@ def log_auth_event(db: Session, actor_id: str, action: str, details: dict):
 
 def get_current_owner(
     x_session_token: Optional[str] = Header(None),
+    authorization: Optional[str] = Header(None),
     creator_session: Optional[str] = Cookie(None),
     db: Session = Depends(get_db)
 ) -> User:
     """Enforces single-owner authorization on private routes."""
-    token = x_session_token or creator_session
+    bearer_token = None
+    if authorization and authorization.startswith("Bearer "):
+        bearer_token = authorization.split("Bearer ", 1)[1].strip()
+
+    token = bearer_token or x_session_token or creator_session
     if not token:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -220,6 +225,8 @@ def login(req: LoginRequest, request: Request, response: Response, db: Session =
 
     return {
         "session_token": token,
+        "access_token": token,
+        "token_type": "bearer",
         "csrf_token": csrf_token,
         "expires_at": expires.isoformat(),
         "user": {
