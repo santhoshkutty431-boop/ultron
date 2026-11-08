@@ -18,6 +18,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from backend.app.db.session import SessionLocal, engine
+from backend.app.db.migrations import run_sqlite_migrations
 from backend.app.db.models import (
     ApprovalAuditLog,
     ApprovalRequest,
@@ -34,6 +35,7 @@ from backend.app.db.models import (
 from backend.app.modules.approval.security import (
     ApprovalSecurityError,
     compute_approval_signature,
+    redact_token,
     verify_approval_signature,
     verify_owner_actor,
 )
@@ -48,6 +50,7 @@ def main():
     print("=" * 80)
 
     Base.metadata.create_all(bind=engine)
+    run_sqlite_migrations(engine)
     db = SessionLocal()
     storage = get_storage_driver()
 
@@ -210,7 +213,12 @@ def main():
             metadata_version=approved.metadata_version,
             platforms=approved.destination_platforms,
             owner_id=approved.approved_by_user_id,
-            timestamp_iso=approved.approved_at
+            timestamp_iso=approved.approved_at,
+            social_account_id=approved.social_account_id,
+            visibility=approved.visibility,
+            scheduled_at=approved.scheduled_at,
+            nonce=approved.approval_nonce,
+            expires_at=approved.approval_expires_at,
         )
         print(f"  [PASSED] Token cryptographic verification: {is_token_valid}")
         assert is_token_valid is True
@@ -243,7 +251,7 @@ def main():
             actor_role="OWNER"
         )
         print(f"  [PASSED] Re-approval granted.")
-        print(f"  New Approval Token: {reapproved.approval_token}")
+        print(f"  New Approval Token: {redact_token(reapproved.approval_token)}")
         assert reapproved.status == "APPROVED"
         assert reapproved.is_invalidated is False
 
@@ -278,30 +286,37 @@ def main():
             print(f"  Manifest Title: {manifest['title']}")
             print(f"  Manifest Media SHA-256: {manifest['media_sha256']}")
             assert manifest["media_sha256"] == render_version.sha256_hash
-            assert manifest["approval_details"]["approval_token"] == reapproved.approval_token
+            assert manifest["approval_details"]["approval_token"] == redact_token(reapproved.approval_token)
 
             checklist = zf.read("PUBLISHING_CHECKLIST.md").decode("utf-8")
             assert "YouTube Shorts Upload Steps" in checklist
             assert "Instagram Reels Upload Steps" in checklist
-            print("  [PASSED] Manifest and Checklist verified.")
+            print("  [PASSED] Manifest and Checklist verified with token redaction.")
 
-        # Step 10: Manual Publication Confirmation with Verified Live URL
-        print("\n[Step 10] Confirming Manual Publication with Live URL...")
-        live_post_url = "https://youtube.com/shorts/dQw4w9WgXcQ"
+        # Step 10: Manual Publication Confirmation with Verified Test Fixture URL
+        print("\n[Step 10] Confirming Manual Publication with Test Fixture URL...")
+        test_fixture_url = "https://youtube.com/shorts/TEST_FIXTURE_STAGE6_VERIFY"
         published_result = service.confirm_manual_publish(
             db=db,
             approval_id=approval.id,
-            published_url=live_post_url,
+            published_url=test_fixture_url,
             actor_id=owner.id,
-            actor_role="OWNER"
+            actor_role="OWNER",
+            allow_test_fixture=True,
         )
         print(f"  Approval Status: {published_result.status}")
+        print(f"  Publication Verification Status: {published_result.publication_verification_status}")
         assert published_result.status == "PUBLISHED_MANUALLY"
+        assert published_result.publication_verification_status == "TEST_FIXTURE"
 
         db.refresh(pkg)
         print(f"  Package Manual Published URL: {pkg.manual_published_url}")
-        print(f"  Package Manual Published At: {pkg.manual_published_at}")
-        assert pkg.manual_published_url == live_post_url
+        print(f"  Package Verification Source: {pkg.publication_verification_source}")
+        print(f"  Platform Media ID: {pkg.platform_media_id}")
+        assert pkg.manual_published_url == test_fixture_url
+        assert pkg.publication_verification_source == "TEST_FIXTURE"
+        assert pkg.platform_media_id == "TEST_FIXTURE_STAGE6_VERIFY"
+        print("  [PASSED] Test fixture acknowledged — correctly separated from live platform verified.")
 
         # Step 11: Audit Trail Verification
         print("\n[Step 11] Verifying Immutable Audit Trail...")

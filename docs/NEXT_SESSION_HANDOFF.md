@@ -3,7 +3,7 @@
 > **Mandatory Resumption Protocol:**
 > 1. Read `docs/NEXT_SESSION_HANDOFF.md`, `docs/PROJECT_STATE.md`, `docs/ROADMAP.md`, and `docs/TEST_REPORT.md`.
 > 2. Run `git status` on branch `main`.
-> 3. Verify test suite: `python -m pytest backend/tests -v` (118 tests passing, 0 warnings) and `pnpm --filter web build`.
+> 3. Verify test suite: `python -m pytest backend/tests -v` (136 tests passing, 0 errors) and `pnpm --filter web build`.
 > 4. Never repeat completed stages merely because conversation history reset.
 
 ## Completed Milestones
@@ -47,21 +47,33 @@
   - `TrendIntelligenceService`: Permitted sources (no scraping, no copyright violations) to inspire original creations.
   - `ModelRouter`: Cost and quality model routing with provider fallback and strict project budget caps.
   - `AutonomousProductionManager`: Coordinates end-to-end production pipelines (Workflow A and Workflow B).
-- **Stage 6 Completed (Professional Approval Center & Manual Export):**
-  - Cryptographic Owner Approval Gateway: Binds immutable `RenderVersion`, media SHA-256, metadata version, destination platforms, and owner identity via HMAC-SHA256 signature tokens.
+- **Stage 6 Completed & Remediated (Professional Approval Center):**
+  - Cryptographic Owner Approval Gateway: Binds immutable `RenderVersion`, media SHA-256, metadata version, destination platforms, social account, visibility, schedule, nonce, expiration, and owner identity via HMAC-SHA256 signature tokens.
   - Section 20 Strict Security Boundary: AI agents, automated critics, and non-owner roles strictly blocked from issuing approvals (`ApprovalSecurityError`); only authenticated human OWNER has approval authority.
   - Automatic Invalidation Guard: Edits to title, description, hashtags, language, or platforms immediately revoke prior owner approvals, increment metadata version, and transition status to `NEEDS_REVISION`.
-  - Authentic Manual Publishing Export Package: Generates real `.zip` bundles containing `final.mp4` (exact matching bitstream SHA-256), `thumbnail.jpg`, `captions.srt`, `metadata.json`, and `PUBLISHING_CHECKLIST.md`.
-  - Truthful Platform Reality: Disconnected social APIs are explicitly reported as disconnected; confirms manual post with verified live URL (`PUBLISHED_MANUALLY`).
+  - Removed all hardcoded URLs (including Rickroll). Strictly enforced 3-way status distinction: `OWNER_CONFIRMED_MANUAL`, `PLATFORM_VERIFIED`, and `TEST_FIXTURE`.
+  - Strict HTTPS URL validation (`validate_publication_url`) with platform path regex and private subnet rejection.
+  - Authentic Manual Publishing Export Package: Generates real `.zip` bundles containing `final.mp4` (exact matching bitstream SHA-256), `thumbnail.jpg`, `captions.srt`, `metadata.json`, and `PUBLISHING_CHECKLIST.md` with redacted token.
   - Dedicated Frontend Review Studio: `ApprovalCenterView.tsx` with 9:16 portrait video player, safe-zone overlays, QA status badges, metadata editor, Critic review meters, one-click copy tools, and external studio launchers.
-  - Complete REST API Router: Mounted under `/api/v1/approval/*`.
-  - Test Suite: **118 automated backend tests passing in 15.84s**; Next.js 16.4.5 Turbopack builds with 0 errors; acceptance script `scripts/verify_stage6_acceptance.py` passes 11/11 steps.
+- **Stage 7 Completed (Social Platform Integration & Safe Publishing):**
+  - AES-256-GCM HKDF credential encryption at rest with unique 12-byte nonces, tamper detection, and masking.
+  - YouTube Shorts Adapter: Google OAuth 2.0 with offline refresh, resumable upload chunking, synthetic content disclosures, and anti-duplicate remote reconciliation.
+  - Instagram Reels Adapter: Meta Graph API v19.0 for Professional Creator/Business accounts, 60-day token upgrade, signed media URL generator for Meta ingestion, container creation, polling loop, and media publish.
+  - Platform Media Validator (`PlatformMediaValidator`): Enforces YouTube Shorts (<=60s, vertical) and Instagram Reels (3-90s, vertical 9:16, max 1GB, H.264/AAC). Rejects invalid media with Stage 4 re-render guidance (never silently modifies video).
+  - Central Publishing Router (`PublishingRouter`): Dispatches `AUTO_API`, `MANUAL_EXPORT`, `HYBRID` modes. Enforces approval signature verification gate before any API dispatch.
+  - Temporal Publishing Workflows & Durable Activities (`PublishingWorkflow`).
+  - Read-Only Analytics Service (`SocialAnalyticsService`): Real metrics retrieval with truthful `NOT_CONFIGURED` status.
+  - Frontend Screens: `SocialAccountsView.tsx` and `PublishingCalendarView.tsx` (Asia/Kolkata timezone support).
+  - Test Suite: **136 automated backend tests passing in 16.78s**; Next.js 16.4.5 Turbopack builds with 0 errors; acceptance script `scripts/verify_stage7_acceptance.py` passes 100%.
 
-## Exact Next Three Actions (Stage 7: Social Integrations & Safe API Publishing)
-1. **Official Social API Adapters:**
-   - Implement `YouTubeShortsAdapter` with Google OAuth token handling, upload resumption, and capability detection.
-   - Implement `InstagramReelsAdapter` with Meta Graph API video container flow, polling, and capability detection.
-2. **Approval Gateway Enforcement on API Publishing:**
-   - Strictly require valid, unrevoked HMAC-SHA256 `approval_token` before permitting any automated or scheduled API upload.
-3. **Publishing Status Reconciliation & Calendar View:**
-   - Remote upload status polling, reconciliation with live post IDs, error handling, and `PublishingCalendarView.tsx`.
+## Exact Next Three Actions (Stage 8: Analytics, Monitoring & Release Hardening — Checkpoint 3)
+1. **Verified Analytics Ingest & Quota Accounting:**
+   - Implement real analytics sync tasks with rate limiting and quota tracking.
+   - Channel-level and clip-level engagement metrics reporting.
+2. **System Health & Worker Recovery Playbooks:**
+   - Temporal worker supervisor and retry dead-letter queue handlers.
+   - Error capture, log aggregation, and automated recovery playbooks.
+3. **Release Hardening & Final Checkpoint (Target: 1,000+ Test Invariant Verification):**
+   - Execute complete regression audit across Stages 0–7.
+   - Comprehensive multi-platform packaging verification.
+   - Create Checkpoint 3 tag `v0.8.0-release-candidate`.

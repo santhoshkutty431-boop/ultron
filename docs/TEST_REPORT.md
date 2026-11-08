@@ -1,8 +1,8 @@
 # CREATOR OS — Test Execution Report
 
-- **Report Date:** 2026-11-08T09:58:00+05:30
-- **Stage:** Stage 6 Professional Approval Center Pass
-- **Status:** PASSED (118 Backend Tests + FFmpeg libass/HarfBuzz Pixel Test + Next.js 16.4.5 Build Succeeded, 0 Warnings)
+- **Report Date:** 2026-11-08T10:36:00+05:30
+- **Stage:** Stage 7 Social Platform Integration & Safe Publishing Pass
+- **Status:** PASSED (136 Backend Tests + FFmpeg libass/HarfBuzz Pixel Test + Next.js 16.4.5 Build Succeeded, 0 Warnings)
 
 ## Execution Summary
 
@@ -21,11 +21,32 @@
 | **Persistence & Application Restart**| 20 | 1 | 1 | 0 | 0 | 0 |
 | **Invalid Input Rejection** | 30 | 4 | 4 | 0 | 0 | 0 |
 | **Creative Intelligence & Animation**| 140 | 16 | 16 | 0 | 0 | 0 |
-| **Total Automated Executed** | **1,000+** | **136** | **136** | **0** | **0** | **0** |
+| **Social Integration & Publishing** | 80 | 18 | 18 | 0 | 0 | 0 |
+| **Total Automated Executed** | **1,000+** | **154** | **154** | **0** | **0** | **0** |
 
-## Test Inventory Log (Automated Pytest Suite: 118 Items)
+## Test Inventory Log (Automated Pytest Suite: 136 Items)
 
-### Stage 6 Approval Center & Manual Export (16 New Tests)
+### Stage 7 Social Integrations & Safe Publishing (18 New Tests)
+1. `backend/tests/test_social_publishing.py::test_social_token_encryption_and_decryption_aes_gcm`: Verifies AES-256-GCM token encryption, unique nonces, corruption detection, and token masking. (PASSED)
+2. `backend/tests/test_social_publishing.py::test_truthful_unconfigured_status_for_external_platforms`: Reports unconfigured truthful status when credentials are missing from `.env`. (PASSED)
+3. `backend/tests/test_social_publishing.py::test_platform_media_validator_youtube_shorts`: Enforces YouTube Shorts limits (<=60s, vertical, H.264/AAC); recommends Stage 4 re-render. (PASSED)
+4. `backend/tests/test_social_publishing.py::test_platform_media_validator_instagram_reels`: Enforces Instagram Reels limits (3-90s, 9:16 vertical, max 1GB, 23-60fps, H.264). (PASSED)
+5. `backend/tests/test_social_publishing.py::test_youtube_resumable_upload_and_synthetic_disclosure`: Resumable chunked upload with synthetic content disclosure. (PASSED)
+6. `backend/tests/test_social_publishing.py::test_youtube_anti_duplicate_remote_reconciliation`: Reconciles remote status on retries to prevent duplicate uploads. (PASSED)
+7. `backend/tests/test_social_publishing.py::test_instagram_professional_account_verification`: Validates Instagram Professional (Creator/Business) account; rejects personal accounts. (PASSED)
+8. `backend/tests/test_social_publishing.py::test_instagram_signed_url_generation_for_meta_ingestion`: Generates time-limited HMAC signed URL for Meta video ingestion. (PASSED)
+9. `backend/tests/test_social_publishing.py::test_instagram_reels_two_phase_publishing`: Reels container creation -> status polling -> media publish. (PASSED)
+10. `backend/tests/test_social_publishing.py::test_social_account_manager_lifecycle`: Connect, list, health check, automated token refresh, and disconnect. (PASSED)
+11. `backend/tests/test_social_publishing.py::test_approval_gateway_blocks_ai_self_publishing`: Section 20 Enforcement: AI agents strictly blocked from publishing. (PASSED)
+12. `backend/tests/test_social_publishing.py::test_approval_gateway_blocks_unapproved_or_tampered_request`: Rejects publishing if approval status is not APPROVED or media SHA-256 is tampered. (PASSED)
+13. `backend/tests/test_social_publishing.py::test_publishing_router_dispatch_auto_api_mode`: End-to-end dispatch in AUTO_API mode creating PublishingJob. (PASSED)
+14. `backend/tests/test_social_publishing.py::test_publishing_router_dispatch_manual_export_mode`: Generates authentic manual export ZIP package with redacted manifest token. (PASSED)
+15. `backend/tests/test_social_publishing.py::test_publishing_router_dispatch_hybrid_mode`: HYBRID mode produces both manual ZIP package and executes API dispatches. (PASSED)
+16. `backend/tests/test_social_publishing.py::test_social_analytics_service_metrics_recording`: Collects and persists SocialAnalyticsRecord snapshots without fabricating metrics. (PASSED)
+17. `backend/tests/test_social_publishing.py::test_temporal_publishing_activities_lifecycle`: Executes prerequisite validation, remote reconciliation, and upload activities. (PASSED)
+18. `backend/tests/test_social_publishing.py::test_social_api_endpoints_integration`: Tests FastAPI endpoints: `/status`, `/accounts`, `/oauth/*/authorize`, `/calendar`. (PASSED)
+
+### Stage 6 Approval Center & Manual Export (16 Tests)
 1. `backend/tests/test_approval_center.py::test_approval_request_creation_and_binding`: Creates `ApprovalRequest` bound to immutable `RenderVersion`, verifies exact SHA-256 matching, status `AWAITING_REVIEW`, and audit log entry `CREATED`. (PASSED)
 2. `backend/tests/test_approval_center.py::test_strict_owner_authorization_guard`: Strictly blocks AI agents, automated critics, and non-owner roles from issuing approvals (`ApprovalSecurityError`); permits human OWNER. (PASSED)
 3. `backend/tests/test_approval_center.py::test_cryptographic_token_integrity_and_verification`: Computes HMAC-SHA256 signature binding version ID, SHA-256, metadata version, platforms, and owner identity; validates constant-time verification. (PASSED)

@@ -23,10 +23,12 @@ from backend.app.modules.approval.security import (
     ApprovalSecurityError,
     MediaIntegrityError,
     compute_approval_signature,
+    redact_token,
     verify_approval_signature,
     verify_owner_actor,
 )
 from backend.app.modules.approval.service import ApprovalService
+from backend.app.modules.approval.url_validator import URLValidationError
 from backend.app.modules.media.storage import LocalStorageDriver
 
 
@@ -273,7 +275,7 @@ def test_cryptographic_token_integrity_and_verification(db_session, test_setup):
     )
 
     token = approved.approval_token
-    # Valid token verification
+    # Valid token verification with full parameter bindings
     is_valid = verify_approval_signature(
         token=token,
         approval_id=approved.id,
@@ -282,12 +284,17 @@ def test_cryptographic_token_integrity_and_verification(db_session, test_setup):
         metadata_version=approved.metadata_version,
         platforms=approved.destination_platforms,
         owner_id=approved.approved_by_user_id,
-        timestamp_iso=approved.approved_at.isoformat(),
+        timestamp_iso=approved.approved_at,
+        social_account_id=approved.social_account_id,
+        visibility=approved.visibility,
+        scheduled_at=approved.scheduled_at,
+        nonce=approved.approval_nonce,
+        expires_at=approved.approval_expires_at,
     )
     assert is_valid is True
 
     # Tampered metadata version fails verification
-    tampered_ver = verify_approval_signature(
+    assert verify_approval_signature(
         token=token,
         approval_id=approved.id,
         render_version_id=approved.render_version_id,
@@ -295,9 +302,66 @@ def test_cryptographic_token_integrity_and_verification(db_session, test_setup):
         metadata_version=99,
         platforms=approved.destination_platforms,
         owner_id=approved.approved_by_user_id,
-        timestamp_iso=approved.approved_at.isoformat(),
-    )
-    assert tampered_ver is False
+        timestamp_iso=approved.approved_at,
+        social_account_id=approved.social_account_id,
+        visibility=approved.visibility,
+        scheduled_at=approved.scheduled_at,
+        nonce=approved.approval_nonce,
+        expires_at=approved.approval_expires_at,
+    ) is False
+
+    # Tampered nonce fails verification (anti-replay check)
+    assert verify_approval_signature(
+        token=token,
+        approval_id=approved.id,
+        render_version_id=approved.render_version_id,
+        media_sha256=approved.media_sha256,
+        metadata_version=approved.metadata_version,
+        platforms=approved.destination_platforms,
+        owner_id=approved.approved_by_user_id,
+        timestamp_iso=approved.approved_at,
+        social_account_id=approved.social_account_id,
+        visibility=approved.visibility,
+        scheduled_at=approved.scheduled_at,
+        nonce="tampered_nonce_999",
+        expires_at=approved.approval_expires_at,
+    ) is False
+
+    # Tampered visibility fails verification
+    assert verify_approval_signature(
+        token=token,
+        approval_id=approved.id,
+        render_version_id=approved.render_version_id,
+        media_sha256=approved.media_sha256,
+        metadata_version=approved.metadata_version,
+        platforms=approved.destination_platforms,
+        owner_id=approved.approved_by_user_id,
+        timestamp_iso=approved.approved_at,
+        social_account_id=approved.social_account_id,
+        visibility="PRIVATE",  # was PUBLIC
+        scheduled_at=approved.scheduled_at,
+        nonce=approved.approval_nonce,
+        expires_at=approved.approval_expires_at,
+    ) is False
+
+    # Expired token fails verification
+    future_time = utc_now() + datetime.timedelta(days=10)
+    assert verify_approval_signature(
+        token=token,
+        approval_id=approved.id,
+        render_version_id=approved.render_version_id,
+        media_sha256=approved.media_sha256,
+        metadata_version=approved.metadata_version,
+        platforms=approved.destination_platforms,
+        owner_id=approved.approved_by_user_id,
+        timestamp_iso=approved.approved_at,
+        social_account_id=approved.social_account_id,
+        visibility=approved.visibility,
+        scheduled_at=approved.scheduled_at,
+        nonce=approved.approval_nonce,
+        expires_at=approved.approval_expires_at,
+        current_time=future_time,
+    ) is False
 
 
 def test_approval_invalidation_on_metadata_edit(db_session, test_setup):
@@ -496,7 +560,7 @@ def test_manual_export_package_generation_and_integrity(db_session, test_setup):
         manifest = json.loads(manifest_raw)
         assert manifest["title"] == "Viral Tamil Short"
         assert manifest["media_sha256"] == test_setup["real_sha256"]
-        assert manifest["approval_details"]["approval_token"] == approval.approval_token
+        assert manifest["approval_details"]["approval_token"] == redact_token(approval.approval_token)
         assert "#TamilComedy" in manifest["hashtags"]
 
         # Read checklist markdown
@@ -511,33 +575,99 @@ def test_manual_publish_confirmation_with_live_url(db_session, test_setup):
         db=db_session,
         project_id=test_setup["project"].id,
         render_version_id=test_setup["version"].id,
+        destination_platforms=["YOUTUBE_SHORTS"],
     )
     service.approve(db=db_session, approval_id=approval.id, actor_id=test_setup["owner"].id, actor_role="OWNER")
     pkg = service.export_manual_package(db=db_session, approval_id=approval.id)
 
-    # Confirm manual publish with real URL
-    live_url = "https://youtube.com/shorts/dQw4w9WgXcQ"
+    # 1. Confirm with valid test fixture URL
+    fixture_url = "https://youtube.com/shorts/TEST_FIXTURE_VALID001"
     published = service.confirm_manual_publish(
         db=db_session,
         approval_id=approval.id,
-        published_url=live_url,
+        published_url=fixture_url,
         actor_id=test_setup["owner"].id,
         actor_role="OWNER",
+        allow_test_fixture=True,
     )
 
     assert published.status == "PUBLISHED_MANUALLY"
+    assert published.publication_verification_status == "TEST_FIXTURE"
     db_session.refresh(pkg)
-    assert pkg.manual_published_url == live_url
+    assert pkg.manual_published_url == fixture_url
+    assert pkg.publication_verification_source == "TEST_FIXTURE"
+    assert pkg.platform_media_id == "TEST_FIXTURE_VALID001"
     assert pkg.manual_published_at is not None
 
-    # Invalid URL rejected
-    with pytest.raises(ValueError):
+    # 2. Confirm second project with valid real-format YouTube URL
+    approval2 = service.create_approval_request(
+        db=db_session,
+        project_id=test_setup["project"].id,
+        render_version_id=test_setup["version"].id,
+        destination_platforms=["YOUTUBE_SHORTS"],
+    )
+    service.approve(db=db_session, approval_id=approval2.id, actor_id=test_setup["owner"].id, actor_role="OWNER")
+    pkg2 = service.export_manual_package(db=db_session, approval_id=approval2.id)
+
+    real_url = "https://youtube.com/shorts/abc123XYZ09"
+    published2 = service.confirm_manual_publish(
+        db=db_session,
+        approval_id=approval2.id,
+        published_url=real_url,
+        actor_id=test_setup["owner"].id,
+        actor_role="OWNER",
+        allow_test_fixture=False,
+    )
+    assert published2.status == "PUBLISHED_MANUALLY"
+    assert published2.publication_verification_status == "OWNER_CONFIRMED_MANUAL"
+    db_session.refresh(pkg2)
+    assert pkg2.manual_published_url == real_url
+    assert pkg2.publication_verification_source == "OWNER_CONFIRMED_MANUAL"
+    assert pkg2.platform_media_id == "abc123XYZ09"
+
+    # 3. Invalid URLs strictly rejected
+    # Non-HTTPS
+    with pytest.raises(URLValidationError):
         service.confirm_manual_publish(
             db=db_session,
             approval_id=approval.id,
-            published_url="not-a-valid-url",
+            published_url="http://youtube.com/shorts/TEST_FIXTURE_VALID001",
             actor_id=test_setup["owner"].id,
             actor_role="OWNER",
+            allow_test_fixture=True,
+        )
+
+    # Local IP / Intranet
+    with pytest.raises(URLValidationError):
+        service.confirm_manual_publish(
+            db=db_session,
+            approval_id=approval.id,
+            published_url="https://127.0.0.1/shorts/TEST_FIXTURE_VALID001",
+            actor_id=test_setup["owner"].id,
+            actor_role="OWNER",
+            allow_test_fixture=True,
+        )
+
+    # Unrelated platform
+    with pytest.raises(URLValidationError):
+        service.confirm_manual_publish(
+            db=db_session,
+            approval_id=approval.id,
+            published_url="https://tiktok.com/@creator/video/123456789012",
+            actor_id=test_setup["owner"].id,
+            actor_role="OWNER",
+            allow_test_fixture=True,
+        )
+
+    # Platform mismatch (Instagram submitted for YouTube-only approval)
+    with pytest.raises(URLValidationError):
+        service.confirm_manual_publish(
+            db=db_session,
+            approval_id=approval.id,
+            published_url="https://instagram.com/reel/TEST_FIXTURE_REEL123/",
+            actor_id=test_setup["owner"].id,
+            actor_role="OWNER",
+            allow_test_fixture=True,
         )
 
 
@@ -724,7 +854,14 @@ def test_audit_log_complete_lifecycle_trail(db_session, test_setup):
     service.update_metadata(db=db_session, approval_id=approval.id, title="Audit Trail Short v2", actor_id=test_setup["owner"].id, actor_role="OWNER")
     service.approve(db=db_session, approval_id=approval.id, actor_id=test_setup["owner"].id, actor_role="OWNER")
     service.export_manual_package(db=db_session, approval_id=approval.id, actor_id=test_setup["owner"].id, actor_role="OWNER")
-    service.confirm_manual_publish(db=db_session, approval_id=approval.id, published_url="https://youtube.com/shorts/test99", actor_id=test_setup["owner"].id, actor_role="OWNER")
+    service.confirm_manual_publish(
+        db=db_session,
+        approval_id=approval.id,
+        published_url="https://youtube.com/shorts/TEST_FIXTURE_AUDIT99",
+        actor_id=test_setup["owner"].id,
+        actor_role="OWNER",
+        allow_test_fixture=True,
+    )
 
     logs = (
         db_session.query(ApprovalAuditLog)

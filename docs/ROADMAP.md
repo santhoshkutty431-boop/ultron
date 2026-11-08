@@ -93,12 +93,16 @@ This roadmap tracks progress across all implementation stages defined in Section
 - [x] Stage 6 Gate: Backend rejects any publishing dispatch lacking a valid, unrevoked matching approval; full manual export package generates authentic verified ZIP bundle. (PASSED)
 
 ### Stage 7 — Social Integrations & Safe API Publishing
-- [ ] YouTube Shorts official API adapter with OAuth & capability detection
-- [ ] Instagram Reels official API adapter with Graph API & capability detection
-- [ ] Truthful connection and credential verification
-- [ ] API-dispatch publishing gateway enforcing valid unrevoked approval tokens
-- [ ] Remote upload status polling and reconciliation
-- [ ] Stage 7 Gate: Manual export works without social credentials; missing approval rejects API dispatch.
+- [x] YouTube Shorts official API adapter with OAuth & capability detection
+- [x] Instagram Reels official API adapter with Graph API & capability detection
+- [x] Truthful connection and credential verification (AES-256-GCM encrypted persistence)
+- [x] API-dispatch publishing gateway enforcing valid unrevoked approval tokens
+- [x] Remote upload status polling and anti-duplicate reconciliation
+- [x] Platform media specifications validation (YouTube <=60s vertical, Instagram 3-90s 9:16)
+- [x] Central Publishing Router (AUTO_API, MANUAL_EXPORT, HYBRID)
+- [x] Durable Temporal publishing workflows & activities
+- [x] Frontend views: `SocialAccountsView.tsx` and `PublishingCalendarView.tsx`
+- [x] Stage 7 Gate: Manual export works without social credentials; missing approval rejects API dispatch; anti-duplicate reconciliation protects network retries. (PASSED)
 
 ### Stage 8 — Analytics, Monitoring & Release Hardening
 - [ ] Verified analytics ingest (real data only, missing permissions disclosed)

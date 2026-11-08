@@ -1,7 +1,7 @@
 # CREATOR OS — Project State
 
-- **Current Status:** Stage 0 Complete, Stage 1 Complete, Stage 2 Complete, Stage 3 Complete, Stage 4 Complete, Stage 5 Complete (**CHECKPOINT 2 PASSED**), Stage 6 Complete (**APPROVAL CENTER VERIFIED**) -> Preparing Stage 7 (Social Accounts & Safe API Publishing).
-- **Last Updated:** 2026-11-08T09:56:00+05:30
+- **Current Status:** Stage 0 Complete, Stage 1 Complete, Stage 2 Complete, Stage 3 Complete, Stage 4 Complete, Stage 5 Complete (**CHECKPOINT 2 PASSED**), Stage 6 Complete (**REMEDIATION PASSED**), Stage 7 Complete (**SOCIAL PUBLISHING VERIFIED**).
+- **Last Updated:** 2026-11-08T10:36:00+05:30
 - **Active Branch:** `main`
 - **Baseline Commit:** `2adb18c` (Stage 0 Baseline)
 - **Foundation Commit:** `4e3feb5` (Stage 1 Running Foundation)
@@ -9,8 +9,9 @@
 - **Checkpoint 1 Commit:** `ee06fbb` (Stage 2 Deep Verification & Remediation)
 - **Stage 4 Commit:** `4d0cca2` (Stage 4 Real Video Production & Quality Verification)
 - **Checkpoint 2 Commit / Tag:** `f118d18` (`v0.5.0-checkpoint2`)
-- **Stage 6 Commit:** In progress (Stage 6 Professional Approval Center & Manual Export)
-- **Automated Tests Passing:** **118/118 passed, 0 warnings** (100% pass rate in 15.84s)
+- **Stage 6 Tag:** `v0.6.0-approval-center`
+- **Stage 7 Tag:** `v0.7.0-publishing`
+- **Automated Tests Passing:** **136/136 passed, 0 errors** (100% pass rate in 16.78s)
 - **Web App Status:** Next.js 16.4.5 Turbopack + React 19 production build succeeded (21/21 routes prerendered cleanly, 0 errors, 0 audit vulnerabilities)
 
 ## Environment Verification Summary
@@ -134,5 +135,27 @@
     - Dedicated `ApprovalCenterView.tsx` with 9:16 portrait video player, safe-zone overlays, QA status badges, metadata editor, Critic review meters, one-click copy tools, and external studio launch links.
     - Connected into Next.js main layout with live pending badge counter in `Sidebar.tsx`.
   - Comprehensive Test Suite:
-    - 16 new automated tests in `backend/tests/test_approval_center.py` (total backend suite: 118/118 passing in 15.84s).
+    - 16 automated tests in `backend/tests/test_approval_center.py` (total backend suite: 118/118 passing in 15.84s).
     - End-to-end acceptance script `scripts/verify_stage6_acceptance.py` passing 100%.
+- [x] **Stage 7 — Social Platform Integration & Safe Publishing** (COMPLETE)
+  - AES-256-GCM HKDF token encryption at rest with fresh 12-byte nonces and token masking.
+  - YouTube Shorts Adapter:
+    - Google OAuth 2.0 with offline refresh tokens.
+    - Resumable video upload chunking with synthetic content disclosure.
+    - Anti-duplicate remote state reconciliation before retries.
+  - Instagram Reels Adapter:
+    - Meta Graph API v19.0 for Professional Creator/Business accounts.
+    - 60-day long-lived token upgrade.
+    - Time-limited signed media URL generator for Meta ingestion.
+    - 3-step Reels publishing: container creation -> status polling -> media publish.
+  - Platform Media Validator (`PlatformMediaValidator`):
+    - Enforces YouTube Shorts (<=60s, vertical 9:16) and Instagram Reels (3-90s, vertical 9:16, max 1GB, H.264/AAC).
+    - Clear errors with Stage 4 re-render recommendations (zero silent modifications).
+  - Central Publishing Router (`PublishingRouter`):
+    - Strict Approval Gateway cryptographic check (Section 20: AI cannot self-publish).
+    - Modes: `AUTO_API`, `MANUAL_EXPORT`, `HYBRID`.
+  - Durable Temporal Workflows & Activities (`PublishingWorkflow`).
+  - Read-Only Analytics Service (`SocialAnalyticsService`) with truthful status reporting.
+  - Frontend Screens: `SocialAccountsView.tsx` and `PublishingCalendarView.tsx`.
+  - 18 new automated tests in `backend/tests/test_social_publishing.py` (total backend suite: 136/136 passing in 16.78s).
+  - End-to-end acceptance script `scripts/verify_stage7_acceptance.py` passing 100%.

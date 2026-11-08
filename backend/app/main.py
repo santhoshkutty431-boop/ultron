@@ -15,12 +15,14 @@ from backend.app.api.v1.endpoints import (
     media,
     projects,
     render,
+    social,
     system,
     transcripts,
 )
 from backend.app.core.config import settings
 from backend.app.core.logging import get_logger
 from backend.app.db.models import Base
+from backend.app.db.migrations import run_sqlite_migrations
 from backend.app.db.session import engine
 
 logger = get_logger("creator_os.api")
@@ -31,6 +33,7 @@ async def lifespan(app: FastAPI):
     # Startup: Ensure tables exist
     logger.info("Initializing CREATOR OS Backend Application...")
     Base.metadata.create_all(bind=engine)
+    run_sqlite_migrations(engine)
     os.makedirs(settings.LOCAL_STORAGE_DIR, exist_ok=True)
     logger.info(f"Local media storage initialized at {settings.LOCAL_STORAGE_DIR}")
     yield
@@ -77,6 +80,7 @@ app.include_router(highlights.router, prefix=f"{settings.API_PREFIX}/highlights"
 app.include_router(edl.router, prefix=f"{settings.API_PREFIX}/edl", tags=["edl"])
 app.include_router(render.router, prefix=f"{settings.API_PREFIX}/render", tags=["render"])
 app.include_router(approval.router, prefix=f"{settings.API_PREFIX}/approval", tags=["approval"])
+app.include_router(social.router, prefix=f"{settings.API_PREFIX}/social", tags=["social"])
 app.include_router(creative.router, prefix=f"{settings.API_PREFIX}/creative", tags=["creative"])
 app.include_router(devices.router, prefix=f"{settings.API_PREFIX}/devices", tags=["devices"])
 app.include_router(creator_brain.router, prefix=settings.API_PREFIX)

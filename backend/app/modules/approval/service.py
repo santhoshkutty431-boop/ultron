@@ -5,6 +5,7 @@ import os
 import shutil
 import subprocess
 import tempfile
+import uuid
 import zipfile
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -25,9 +26,11 @@ from backend.app.modules.approval.security import (
     ApprovalSecurityError,
     MediaIntegrityError,
     compute_approval_signature,
+    redact_token,
     verify_approval_signature,
     verify_owner_actor,
 )
+from backend.app.modules.approval.url_validator import URLValidationError, validate_publication_url
 from backend.app.modules.media.storage import get_storage_driver
 
 
@@ -35,7 +38,7 @@ class ApprovalService:
     """
     Central Approval Gateway & Review Service for CREATOR OS.
     Enforces immutable cryptographic binding between the rendered video asset,
-    metadata package, target platforms, and owner sign-off.
+    metadata package, target platforms, visibility, schedule, and owner sign-off.
     """
 
     def __init__(self, storage_driver=None):
@@ -53,6 +56,7 @@ class ApprovalService:
         category: str = "ENTERTAINMENT",
         destination_platforms: Optional[List[str]] = None,
         publishing_mode: str = "MANUAL_EXPORT",
+        visibility: str = "PUBLIC",
         actor_id: Optional[str] = None,
         actor_role: str = "SYSTEM"
     ) -> ApprovalRequest:
@@ -97,8 +101,10 @@ class ApprovalService:
             category=category,
             destination_platforms=destinations,
             publishing_mode=publishing_mode,
+            visibility=visibility.upper() if visibility else "PUBLIC",
             status="AWAITING_REVIEW",
-            is_invalidated=False
+            is_invalidated=False,
+            publication_verification_status="NONE",
         )
         db.add(approval)
         db.commit()
@@ -111,7 +117,7 @@ class ApprovalService:
             action="CREATED",
             actor_id=actor_id,
             actor_role=actor_role,
-            details={"render_version_id": version.id, "media_sha256": version.sha256_hash}
+            details={"render_version_id": version.id, "media_sha256": version.sha256_hash, "visibility": approval.visibility}
         )
 
         return approval
@@ -127,6 +133,7 @@ class ApprovalService:
         category: Optional[str] = None,
         destination_platforms: Optional[List[str]] = None,
         social_account_id: Optional[str] = None,
+        visibility: Optional[str] = None,
         actor_id: Optional[str] = None,
         actor_role: str = "OWNER"
     ) -> ApprovalRequest:
@@ -163,6 +170,9 @@ class ApprovalService:
         if social_account_id is not None and social_account_id != approval.social_account_id:
             approval.social_account_id = social_account_id
             changed = True
+        if visibility is not None and visibility.upper() != approval.visibility:
+            approval.visibility = visibility.upper()
+            changed = True
 
         if changed:
             approval.metadata_version += 1
@@ -171,10 +181,12 @@ class ApprovalService:
             if approval.status in ("APPROVED", "SCHEDULED"):
                 approval.is_invalidated = True
                 approval.invalidation_reason = (
-                    f"Metadata modified to version v{approval.metadata_version} by {actor_role}. "
+                    f"Publishing configuration modified to version v{approval.metadata_version} by {actor_role}. "
                     "Prior owner approval and cryptographic signature revoked."
                 )
                 approval.approval_token = None
+                approval.approval_nonce = None
+                approval.approval_expires_at = None
                 approval.status = "NEEDS_REVISION"
                 invalidation_triggered = True
 
@@ -217,6 +229,8 @@ class ApprovalService:
         Signs off on the release with a cryptographic HMAC-SHA256 signature.
         Strictly enforces that actor_role == 'OWNER'. Rejects AI agents and automated critics.
         Verifies that physical media SHA-256 matches the recorded media_sha256.
+        Binds owner_id, render_version_id, SHA-256, metadata_version, platforms,
+        social_account_id, visibility, scheduled_at, anti-replay nonce, and expiry.
         """
         # Strict Owner Authorization Guard
         verify_owner_actor(actor_role=actor_role, actor_id=actor_id)
@@ -248,6 +262,9 @@ class ApprovalService:
             )
 
         now = utc_now().replace(microsecond=0)
+        nonce = uuid.uuid4().hex
+        expires_at = now + datetime.timedelta(days=7)
+
         token = compute_approval_signature(
             approval_id=approval.id,
             render_version_id=version.id,
@@ -256,12 +273,19 @@ class ApprovalService:
             platforms=approval.destination_platforms,
             owner_id=actor_id,
             timestamp_iso=now.isoformat(),
+            social_account_id=approval.social_account_id,
+            visibility=approval.visibility,
+            scheduled_at=approval.scheduled_at,
+            nonce=nonce,
+            expires_at=expires_at,
             secret_key=secret_key
         )
 
         approval.approved_by_user_id = actor_id
         approval.approved_at = now
         approval.approval_token = token
+        approval.approval_nonce = nonce
+        approval.approval_expires_at = expires_at
         approval.is_invalidated = False
         approval.invalidation_reason = None
         approval.rejection_feedback = None
@@ -283,7 +307,13 @@ class ApprovalService:
             action="APPROVED",
             actor_id=actor_id,
             actor_role=actor_role,
-            details={"approval_token": token, "status": approval.status, "scheduled_at": str(approval.scheduled_at)}
+            details={
+                "approval_token": redact_token(token),
+                "status": approval.status,
+                "scheduled_at": str(approval.scheduled_at),
+                "expires_at": expires_at.isoformat(),
+                "nonce": nonce
+            }
         )
 
         db.commit()
@@ -310,6 +340,8 @@ class ApprovalService:
         approval.status = "REJECTED"
         approval.rejection_feedback = feedback
         approval.approval_token = None
+        approval.approval_nonce = None
+        approval.approval_expires_at = None
         approval.is_invalidated = True
         approval.invalidation_reason = f"Rejected by Owner: {feedback}"
 
@@ -337,6 +369,7 @@ class ApprovalService:
     ) -> ApprovalRequest:
         """
         Sets the scheduled publishing datetime with explicit timezone support.
+        If the request was already approved, invalidates and requires re-sign-off with the scheduled timestamp bound.
         """
         verify_owner_actor(actor_role=actor_role, actor_id=actor_id)
 
@@ -344,12 +377,26 @@ class ApprovalService:
         if not approval:
             raise ValueError(f"ApprovalRequest {approval_id} not found.")
 
+        prior_scheduled = approval.scheduled_at
         approval.scheduled_at = scheduled_at
         approval.scheduled_timezone = timezone_str
 
-        # If currently approved, transition status to SCHEDULED
-        if approval.status == "APPROVED":
-            approval.status = "SCHEDULED"
+        # If already approved and scheduled time changed, invalidate prior approval token
+        if approval.status in ("APPROVED", "SCHEDULED") and prior_scheduled != scheduled_at:
+            approval.is_invalidated = True
+            approval.invalidation_reason = f"Schedule modified to {scheduled_at.isoformat()}. Re-approval required."
+            approval.approval_token = None
+            approval.approval_nonce = None
+            approval.status = "NEEDS_REVISION"
+
+            self._record_audit_log(
+                db,
+                approval_id=approval.id,
+                action="INVALIDATED",
+                actor_id=actor_id,
+                actor_role=actor_role,
+                details={"reason": approval.invalidation_reason}
+            )
 
         self._record_audit_log(
             db,
@@ -430,6 +477,7 @@ class ApprovalService:
                 "category": approval.category,
                 "destination_platforms": approval.destination_platforms,
                 "publishing_mode": approval.publishing_mode,
+                "visibility": approval.visibility,
                 "video_specs": {
                     "width": version.width,
                     "height": version.height,
@@ -442,7 +490,8 @@ class ApprovalService:
                 "approval_details": {
                     "approved_by_user_id": approval.approved_by_user_id,
                     "approved_at": approval.approved_at.isoformat() if approval.approved_at else None,
-                    "approval_token": approval.approval_token,
+                    "approval_token": redact_token(approval.approval_token),
+                    "approval_expires_at": approval.approval_expires_at.isoformat() if approval.approval_expires_at else None,
                 },
                 "scheduled_at": approval.scheduled_at.isoformat() if approval.scheduled_at else None,
                 "timezone": approval.scheduled_timezone,
@@ -490,6 +539,7 @@ class ApprovalService:
             video_path=version.storage_path,
             thumbnail_path=rel_thumb_path,
             subtitle_path=f"{package_rel_dir}/captions.srt",
+            publication_verification_source="NONE",
         )
         db.add(package)
 
@@ -515,22 +565,29 @@ class ApprovalService:
         approval_id: str,
         published_url: str,
         actor_id: str,
-        actor_role: str = "OWNER"
+        actor_role: str = "OWNER",
+        allow_test_fixture: bool = False
     ) -> ApprovalRequest:
         """
         Confirms that the owner has manually published the content and provides
-        the actual live destination URL. Refuses to fabricate post IDs or pretend
-        automated API posting occurred.
+        the actual live destination URL.
+        Validates URL format, ensures it matches approved destination platform,
+        and distinguishes OWNER_CONFIRMED_MANUAL from TEST_FIXTURE.
+        Never marks a test fixture as genuinely published.
         """
         verify_owner_actor(actor_role=actor_role, actor_id=actor_id)
 
-        clean_url = published_url.strip()
-        if not clean_url or not (clean_url.startswith("http://") or clean_url.startswith("https://")):
-            raise ValueError("Invalid publication URL. Must be a valid HTTP/HTTPS web address.")
-
+        clean_url = (published_url or "").strip()
         approval = db.query(ApprovalRequest).filter(ApprovalRequest.id == approval_id).first()
         if not approval:
             raise ValueError(f"ApprovalRequest {approval_id} not found.")
+
+        # Strict Platform URL Validation
+        is_valid, platform, extracted_id, verification_status = validate_publication_url(
+            clean_url,
+            destination_platforms=approval.destination_platforms,
+            allow_test_fixture=allow_test_fixture
+        )
 
         now = utc_now()
         package = (
@@ -542,8 +599,13 @@ class ApprovalService:
         if package:
             package.manual_published_url = clean_url
             package.manual_published_at = now
+            package.publication_verification_source = (
+                "TEST_FIXTURE" if verification_status == "TEST_FIXTURE" else "OWNER_CONFIRMED_MANUAL"
+            )
+            package.platform_media_id = extracted_id
 
         approval.status = "PUBLISHED_MANUALLY"
+        approval.publication_verification_status = verification_status
 
         self._record_audit_log(
             db,
@@ -551,7 +613,13 @@ class ApprovalService:
             action="MANUALLY_PUBLISHED",
             actor_id=actor_id,
             actor_role=actor_role,
-            details={"published_url": clean_url, "timestamp": now.isoformat()}
+            details={
+                "published_url": clean_url,
+                "platform": platform,
+                "extracted_id": extracted_id,
+                "verification_status": verification_status,
+                "attestation": "OWNER_CONFIRMED_MANUAL - Owner attested; not independently verified by platform API"
+            }
         )
 
         db.commit()
@@ -586,10 +654,6 @@ class ApprovalService:
 
     def _generate_srt_file(self, db: Session, approval: ApprovalRequest, output_path: Path) -> None:
         """Generates standard SRT subtitles file."""
-        edl = None
-        if approval.edl_id:
-            edl = db.query(EditDecisionList).filter(EditDecisionList.id == approval.edl_id).first()
-
         lines = [
             "1\n00:00:00,000 --> 00:00:03,000\n" + approval.title + "\n\n",
             "2\n00:00:03,000 --> 00:00:08,000\nCreator OS Autonomous Production\n\n"
@@ -599,9 +663,11 @@ class ApprovalService:
 
     def _generate_checklist_md(self, approval: ApprovalRequest, manifest: Dict[str, Any]) -> str:
         tag_str = " ".join(approval.hashtags or [])
+        token_display = redact_token(approval.approval_token) if approval.approval_token else "PENDING_APPROVAL"
         return f"""# CREATOR OS — MANUAL PUBLISHING CHECKLIST
 **Package generated:** {manifest['generated_at']}
-**Approval Token:** `{approval.approval_token or 'PENDING_APPROVAL'}`
+**Approval Token:** `{token_display}`
+**Visibility:** {approval.visibility}
 
 ---
 
@@ -609,6 +675,7 @@ class ApprovalService:
 - **Title:** {approval.title}
 - **Language:** {approval.language}
 - **Category:** {approval.category}
+- **Visibility:** {approval.visibility}
 - **Hashtags:** {tag_str}
 - **Aspect Ratio:** {manifest['video_specs']['aspect_ratio']}
 - **Duration:** {manifest['video_specs']['duration_seconds']}s
@@ -627,11 +694,12 @@ class ApprovalService:
 2. Select the file `final.mp4` from this package.
 3. Paste the **Title** into the title field (keep within 100 characters).
 4. Paste the **Description** and **Hashtags**.
-5. Set audience to "No, it's not made for kids" (or as appropriate).
-6. Upload `thumbnail.jpg` if custom thumbnail is available on your channel.
-7. Click Next -> Subtitles -> Upload `captions.srt`.
-8. Publish or Schedule according to your schedule: `{approval.scheduled_at or 'Immediate'}`.
-9. Copy the public YouTube link and confirm in Creator OS Approval Center.
+5. Set Visibility to `{approval.visibility}`.
+6. Set audience to "No, it's not made for kids" (or as appropriate).
+7. Upload `thumbnail.jpg` if custom thumbnail is available on your channel.
+8. Click Next -> Subtitles -> Upload `captions.srt`.
+9. Publish or Schedule according to your schedule: `{approval.scheduled_at or 'Immediate'}`.
+10. Copy the public YouTube link (`https://youtube.com/shorts/...`) and confirm in Creator OS Approval Center.
 
 ---
 
@@ -641,7 +709,7 @@ class ApprovalService:
 3. Choose `thumbnail.jpg` as your cover photo.
 4. Paste the caption containing Description and Hashtags.
 5. Tap Share.
-6. Copy the Reels URL and confirm in Creator OS Approval Center.
+6. Copy the Reels URL (`https://instagram.com/reel/...`) and confirm in Creator OS Approval Center.
 """
 
     def _record_audit_log(
@@ -653,12 +721,16 @@ class ApprovalService:
         actor_role: str,
         details: Optional[Dict[str, Any]] = None
     ) -> None:
+        sanitized_details = dict(details or {})
+        if "approval_token" in sanitized_details and sanitized_details["approval_token"]:
+            sanitized_details["approval_token"] = redact_token(sanitized_details["approval_token"])
+
         log = ApprovalAuditLog(
             approval_id=approval_id,
             action=action,
             actor_id=actor_id,
             actor_role=actor_role,
-            details_json=details or {}
+            details_json=sanitized_details
         )
         db.add(log)
         db.commit()

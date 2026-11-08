@@ -40,6 +40,7 @@ class User(Base):
     sessions = relationship("Session", back_populates="user", cascade="all, delete-orphan")
     projects = relationship("Project", back_populates="owner")
     devices = relationship("Device", back_populates="user", cascade="all, delete-orphan")
+    social_accounts = relationship("SocialAccount", back_populates="user", cascade="all, delete-orphan")
 
 
 class Session(Base):
@@ -102,6 +103,7 @@ class Project(Base):
     production_jobs = relationship("ProductionJob", back_populates="project", cascade="all, delete-orphan")
     cost_records = relationship("CostRecord", back_populates="project", cascade="all, delete-orphan")
     approval_requests = relationship("ApprovalRequest", back_populates="project", cascade="all, delete-orphan")
+    publishing_jobs = relationship("PublishingJob", back_populates="project", cascade="all, delete-orphan")
 
 
 class ProjectSettings(Base):
@@ -785,6 +787,12 @@ class ApprovalRequest(Base):
     invalidation_reason = Column(Text, nullable=True)
     rejection_feedback = Column(Text, nullable=True)
 
+    # Strengthened Stage 6 & 7 fields
+    visibility = Column(String(20), default="PUBLIC", nullable=False)  # PUBLIC, UNLISTED, PRIVATE
+    approval_nonce = Column(String(64), nullable=True)
+    approval_expires_at = Column(DateTime(timezone=True), nullable=True)
+    publication_verification_status = Column(String(50), default="NONE", nullable=False)  # NONE, OWNER_CONFIRMED_MANUAL, PLATFORM_VERIFIED, TEST_FIXTURE
+
     created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
     updated_at = Column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)
 
@@ -795,6 +803,7 @@ class ApprovalRequest(Base):
     approved_by = relationship("User")
     publishing_packages = relationship("PublishingPackage", back_populates="approval", cascade="all, delete-orphan")
     audit_logs = relationship("ApprovalAuditLog", back_populates="approval", cascade="all, delete-orphan")
+    publishing_jobs = relationship("PublishingJob", back_populates="approval", cascade="all, delete-orphan")
 
 
 class PublishingPackage(Base):
@@ -815,6 +824,8 @@ class PublishingPackage(Base):
     subtitle_path = Column(String(1024), nullable=True)
     manual_published_url = Column(String(1024), nullable=True)
     manual_published_at = Column(DateTime(timezone=True), nullable=True)
+    publication_verification_source = Column(String(50), default="NONE", nullable=False)  # NONE, OWNER_ATTESTATION, PLATFORM_API, TEST_FIXTURE
+    platform_media_id = Column(String(100), nullable=True)
 
     created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
 
@@ -834,3 +845,143 @@ class ApprovalAuditLog(Base):
     created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
 
     approval = relationship("ApprovalRequest", back_populates="audit_logs")
+
+
+class SocialAccount(Base):
+    """
+    Connected authentic social media account (YouTube channel, Instagram Creator/Business).
+    Credentials are encrypted at rest using AES-256-GCM.
+    """
+    __tablename__ = "social_accounts"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    platform = Column(String(50), nullable=False, index=True)  # YOUTUBE, INSTAGRAM
+    account_type = Column(String(50), nullable=False)  # YOUTUBE_CHANNEL, INSTAGRAM_BUSINESS, INSTAGRAM_CREATOR
+    account_id = Column(String(100), nullable=False, index=True)  # YouTube channel ID or IG user ID
+    account_handle = Column(String(100), nullable=False)
+    account_name = Column(String(255), nullable=False)
+    profile_image_url = Column(String(1024), nullable=True)
+
+    # Encrypted Credentials (AES-256-GCM HKDF)
+    encrypted_access_token = Column(Text, nullable=True)
+    encrypted_refresh_token = Column(Text, nullable=True)
+    token_expires_at = Column(DateTime(timezone=True), nullable=True)
+    scopes = Column(JSON, nullable=True)  # Authorized OAuth scopes
+
+    status = Column(String(50), default="CONNECTED", nullable=False, index=True)
+    # CONNECTED, EXPIRED, REQUIRES_REAUTH, REVOKED, DISCONNECTED
+
+    connection_health = Column(String(50), default="HEALTHY", nullable=False)  # HEALTHY, DEGRADED, EXPIRED, ERROR
+    connection_error = Column(Text, nullable=True)
+    eligibility_json = Column(JSON, nullable=True)
+    last_verified_at = Column(DateTime(timezone=True), nullable=True)
+
+    created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
+    updated_at = Column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)
+
+    user = relationship("User", back_populates="social_accounts")
+    publishing_jobs = relationship("PublishingJob", back_populates="social_account")
+    analytics_records = relationship("SocialAnalyticsRecord", back_populates="social_account", cascade="all, delete-orphan")
+
+
+class PublishingJob(Base):
+    """
+    Durable execution record for a video publishing dispatch (YouTube Shorts or Instagram Reels).
+    Guarantees idempotency and safe remote status reconciliation without duplicate posts.
+    """
+    __tablename__ = "publishing_jobs"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    project_id = Column(String(36), ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True)
+    approval_id = Column(String(36), ForeignKey("approval_requests.id", ondelete="CASCADE"), nullable=False, index=True)
+    render_version_id = Column(String(36), ForeignKey("render_versions.id", ondelete="CASCADE"), nullable=False, index=True)
+    social_account_id = Column(String(36), ForeignKey("social_accounts.id", ondelete="SET NULL"), nullable=True, index=True)
+
+    platform = Column(String(50), nullable=False, index=True)  # YOUTUBE_SHORTS, INSTAGRAM_REELS
+    publishing_mode = Column(String(50), default="AUTO_API", nullable=False)  # AUTO_API, MANUAL_EXPORT, HYBRID
+    idempotency_key = Column(String(128), unique=True, nullable=False, index=True)
+
+    status = Column(String(50), default="DRAFT", nullable=False, index=True)
+    # DRAFT, AWAITING_APPROVAL, APPROVED, SCHEDULED, UPLOAD_PENDING, UPLOADING,
+    # PROCESSING, PUBLISHED, FAILED, RETRY_PENDING, REQUIRES_REAUTH, REQUIRES_MANUAL_ACTION, CANCELLED
+
+    progress_percent = Column(Integer, default=0, nullable=False)
+    upload_progress_bytes = Column(BigInteger, default=0, nullable=False)
+    total_bytes = Column(BigInteger, default=0, nullable=False)
+
+    # Platform References
+    remote_container_id = Column(String(128), nullable=True)  # Instagram container ID or YouTube upload URI
+    remote_media_id = Column(String(128), nullable=True)      # YouTube videoId or Instagram mediaId
+    published_url = Column(String(1024), nullable=True)
+    visibility = Column(String(20), default="PUBLIC", nullable=False)  # PUBLIC, UNLISTED, PRIVATE
+
+    scheduled_at = Column(DateTime(timezone=True), nullable=True)
+    scheduled_timezone = Column(String(50), default="Asia/Kolkata", nullable=False)
+    started_at = Column(DateTime(timezone=True), nullable=True)
+    completed_at = Column(DateTime(timezone=True), nullable=True)
+
+    error_code = Column(String(100), nullable=True)
+    error_message = Column(Text, nullable=True)
+    retry_count = Column(Integer, default=0, nullable=False)
+    max_retries = Column(Integer, default=3, nullable=False)
+    reconciliation_attempts = Column(Integer, default=0, nullable=False)
+
+    metadata_snapshot = Column(JSON, nullable=True)
+    execution_log = Column(JSON, nullable=True)
+
+    created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
+    updated_at = Column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)
+
+    project = relationship("Project", back_populates="publishing_jobs")
+    approval = relationship("ApprovalRequest", back_populates="publishing_jobs")
+    render_version = relationship("RenderVersion")
+    social_account = relationship("SocialAccount", back_populates="publishing_jobs")
+    analytics_records = relationship("SocialAnalyticsRecord", back_populates="publishing_job")
+
+
+class SocialAnalyticsRecord(Base):
+    """
+    Authorized read metrics retrieved through official platform analytics APIs.
+    Stores platform-specific metrics with verified retrieval timestamp.
+    """
+    __tablename__ = "social_analytics_records"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    social_account_id = Column(String(36), ForeignKey("social_accounts.id", ondelete="CASCADE"), nullable=False, index=True)
+    publishing_job_id = Column(String(36), ForeignKey("publishing_jobs.id", ondelete="SET NULL"), nullable=True, index=True)
+    platform = Column(String(50), nullable=False, index=True)  # YOUTUBE, INSTAGRAM
+    remote_media_id = Column(String(128), nullable=True, index=True)
+
+    metric_date = Column(DateTime(timezone=True), nullable=False, index=True)
+    views_count = Column(BigInteger, default=0, nullable=False)
+    likes_count = Column(BigInteger, default=0, nullable=False)
+    comments_count = Column(BigInteger, default=0, nullable=False)
+    shares_count = Column(BigInteger, default=0, nullable=False)
+    watch_time_seconds = Column(Float, default=0.0, nullable=False)
+    average_view_duration_seconds = Column(Float, default=0.0, nullable=False)
+    retention_rate_percent = Column(Float, default=0.0, nullable=False)
+
+    raw_metrics_json = Column(JSON, nullable=True)
+    retrieval_status = Column(String(50), default="VERIFIED_API", nullable=False)  # VERIFIED_API, NOT_CONFIGURED, INELIGIBLE
+
+    created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+    social_account = relationship("SocialAccount", back_populates="analytics_records")
+    publishing_job = relationship("PublishingJob", back_populates="analytics_records")
+
+
+class OAuthState(Base):
+    """Secure OAuth 2.0 state verification table for CSRF protection and PKCE."""
+    __tablename__ = "oauth_states"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    state_token = Column(String(128), unique=True, nullable=False, index=True)
+    user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    platform = Column(String(50), nullable=False)  # YOUTUBE, INSTAGRAM
+    redirect_uri = Column(String(1024), nullable=False)
+    code_verifier = Column(String(128), nullable=True)
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+    is_used = Column(Boolean, default=False, nullable=False)
+
+    created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)

@@ -17,7 +17,11 @@ from backend.app.db.models import (
     User,
 )
 from backend.app.db.session import get_db
-from backend.app.modules.approval.security import ApprovalSecurityError, MediaIntegrityError
+from backend.app.modules.approval.security import (
+    ApprovalSecurityError,
+    MediaIntegrityError,
+    redact_token,
+)
 from backend.app.modules.approval.service import ApprovalService
 from backend.app.modules.media.storage import get_storage_driver
 
@@ -35,6 +39,7 @@ class CreateApprovalPayload(BaseModel):
     category: Optional[str] = "ENTERTAINMENT"
     destination_platforms: Optional[List[str]] = ["YOUTUBE_SHORTS", "INSTAGRAM_REELS"]
     publishing_mode: Optional[str] = "MANUAL_EXPORT"
+    visibility: Optional[str] = "PUBLIC"
 
 
 class UpdateMetadataPayload(BaseModel):
@@ -45,6 +50,7 @@ class UpdateMetadataPayload(BaseModel):
     category: Optional[str] = None
     destination_platforms: Optional[List[str]] = None
     social_account_id: Optional[str] = None
+    visibility: Optional[str] = None
 
 
 class RejectPayload(BaseModel):
@@ -58,6 +64,7 @@ class SchedulePayload(BaseModel):
 
 class ConfirmManualPayload(BaseModel):
     published_url: str = Field(..., min_length=8, description="Actual live URL where content was published.")
+    allow_test_fixture: Optional[bool] = False
 
 
 class ApprovalQueueItemResponse(BaseModel):
@@ -73,6 +80,8 @@ class ApprovalQueueItemResponse(BaseModel):
     destination_platforms: List[str]
     status: str
     publishing_mode: str
+    visibility: str = "PUBLIC"
+    publication_verification_status: str = "NONE"
     is_invalidated: bool
     invalidation_reason: Optional[str]
     rejection_feedback: Optional[str]
@@ -179,6 +188,8 @@ def get_approval_queue(
                 destination_platforms=item.destination_platforms or [],
                 status=item.status,
                 publishing_mode=item.publishing_mode,
+                visibility=getattr(item, "visibility", "PUBLIC") or "PUBLIC",
+                publication_verification_status=getattr(item, "publication_verification_status", "NONE") or "NONE",
                 is_invalidated=item.is_invalidated,
                 invalidation_reason=item.invalidation_reason,
                 rejection_feedback=item.rejection_feedback,
@@ -191,7 +202,7 @@ def get_approval_queue(
                 scheduled_at=item.scheduled_at.isoformat() if item.scheduled_at else None,
                 scheduled_timezone=item.scheduled_timezone,
                 approved_at=item.approved_at.isoformat() if item.approved_at else None,
-                approval_token=item.approval_token,
+                approval_token=redact_token(item.approval_token),
                 created_at=item.created_at.isoformat(),
             )
         )
@@ -241,6 +252,7 @@ def create_approval_request(
             category=payload.category or "ENTERTAINMENT",
             destination_platforms=payload.destination_platforms,
             publishing_mode=payload.publishing_mode or "MANUAL_EXPORT",
+            visibility=payload.visibility or "PUBLIC",
             actor_id=current_user.id,
             actor_role=current_user.role,
         )
@@ -285,6 +297,8 @@ def get_approval_details(
         "destination_platforms": approval.destination_platforms,
         "social_account_id": approval.social_account_id,
         "publishing_mode": approval.publishing_mode,
+        "visibility": getattr(approval, "visibility", "PUBLIC") or "PUBLIC",
+        "publication_verification_status": getattr(approval, "publication_verification_status", "NONE") or "NONE",
         "status": approval.status,
         "is_invalidated": approval.is_invalidated,
         "invalidation_reason": approval.invalidation_reason,
@@ -292,7 +306,7 @@ def get_approval_details(
         "scheduled_at": approval.scheduled_at.isoformat() if approval.scheduled_at else None,
         "scheduled_timezone": approval.scheduled_timezone,
         "approved_at": approval.approved_at.isoformat() if approval.approved_at else None,
-        "approval_token": approval.approval_token,
+        "approval_token": redact_token(approval.approval_token),
         "created_at": approval.created_at.isoformat(),
         "video": {
             "id": ver.id if ver else None,
@@ -323,6 +337,8 @@ def get_approval_details(
             "package_file_size": package.package_file_size,
             "package_sha256": package.package_sha256,
             "manual_published_url": package.manual_published_url,
+            "publication_verification_source": getattr(package, "publication_verification_source", "NONE") or "NONE",
+            "platform_media_id": getattr(package, "platform_media_id", None),
             "manual_published_at": package.manual_published_at.isoformat() if package.manual_published_at else None,
             "download_url": f"/api/v1/approval/{approval.id}/download-package",
         } if package else None,
@@ -362,6 +378,7 @@ def update_approval_metadata(
             category=payload.category,
             destination_platforms=payload.destination_platforms,
             social_account_id=payload.social_account_id,
+            visibility=payload.visibility,
             actor_id=current_user.id,
             actor_role=current_user.role,
         )
@@ -541,11 +558,13 @@ def confirm_manual_publish(
             published_url=payload.published_url,
             actor_id=current_user.id,
             actor_role=current_user.role,
+            allow_test_fixture=payload.allow_test_fixture or False,
         )
         return {
             "status": "SUCCESS",
             "approval_status": approval.status,
             "published_url": payload.published_url,
+            "publication_verification_status": approval.publication_verification_status,
         }
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
