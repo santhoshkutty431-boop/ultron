@@ -3,7 +3,7 @@
 > **Mandatory Resumption Protocol:**
 > 1. Read `docs/NEXT_SESSION_HANDOFF.md`, `docs/PROJECT_STATE.md`, `docs/ROADMAP.md`, and `docs/TEST_REPORT.md`.
 > 2. Run `git status` on branch `main`.
-> 3. Verify test suite: `python -m pytest backend/tests -v` (86 tests passing, 0 warnings) and `pnpm build`.
+> 3. Verify test suite: `python -m pytest backend/tests -v` (102 tests passing, 0 warnings) and `pnpm build`.
 > 4. Never repeat completed stages merely because conversation history reset.
 
 ## Completed Milestones
@@ -24,10 +24,8 @@
 - **Stage 3 Completed & Quality Remediated:**
   - Modular transcription provider adapters (`OpenAITranscriptionAdapter`, `GroqTranscriptionAdapter`, `LocalWhisperTranscriptionAdapter`) with `ProviderCapability` registry.
   - Large audio chunking with overlap & monotonic timestamp offset reconstruction (`AudioChunker`).
-  - Modular highlight scoring heuristics: `HookHeuristic` (Tamil agglutinative morphology cues, Tanglish questions, English hooks), `SpeechPacingHeuristic` (Tamil 1.2-2.2 WPS vs English 2.2-3.2 WPS), `ContextCompletenessHeuristic` (guards dangling conjunctions), `SceneAlignmentHeuristic`, `StoryPayoffHeuristic`, and `ClipDeduplicator`.
-  - Scene boundary detection (`SceneDetector`) via FFmpeg `gt(scene,0.35)` with PTS parsing.
-  - Transparent explanations and heuristic metadata disclaimers without fake view count claims.
-  - Test suite: 69 automated backend tests passing.
+  - Modular highlight scoring heuristics: `HookHeuristic`, `SpeechPacingHeuristic`, `ContextCompletenessHeuristic`, `SceneAlignmentHeuristic`, `StoryPayoffHeuristic`, and `ClipDeduplicator`.
+  - Scene boundary detection (`SceneDetector`) via FFmpeg `gt(scene,0.35)`.
 - **Stage 4 Completed (Real Video Production, EDL & Rendering Engine):**
   - Persistent data models: `EditDecisionList`, `RenderJob`, `RenderVersion` storing immutable revision trees.
   - `AspectRatioCalculator`: 9:16 vertical reframe (`720x1280`, `1080x1920`), 16:9, 1:1, guaranteeing macroblock even dimensions.
@@ -36,18 +34,29 @@
   - Strict Post-Render QA Verification (`RenderQAVerifier`): FFprobe stream verification, full decode check, black frame detection, SHA-256 integrity hash.
   - `VersionManager`: append-only immutable storage enforcing that rendered cuts (`v1`, `v2`, ...) can never overwrite prior versions (`FileExistsError`).
   - Temporal durable workflow: `ClipRenderingWorkflow` and modular activities in `render_activities.py`.
-  - REST endpoints: `/api/v1/edl`, `/api/v1/render/start/{edl_id}`, `/jobs/{job_id}`, `/versions/{edl_id}`, `/versions/{version_id}/stream`, `/download`.
-  - Frontend Studio Editor: Tabbed studio view with live boundary controls, reframe presets, caption styling, audio toggles, live render progress bar, and immutable version review with video player and download button.
-  - Full automated suite: **86 backend tests passing in 20.24s with 0 warnings**; Next.js 16.4.5 Turbopack builds with 0 errors.
+- **Stage 5 Completed (Autonomous Creative Intelligence & Animation — CHECKPOINT 2 PASSED):**
+  - `EmotionalArcDesigner`: 18 psychological emotional states, intensity curves, pacing speeds, visual atmospheres, audio moods.
+  - `StoryUniverseManager`: Persistent Story Bibles, Character Bibles, Episode Timelines, World Rules, Relationship Networks, and Clue Trackers.
+  - `UniversalVideoCategoryDetector`: Multi-signal classification for Gaming, Technology, Movies, Podcasts, Sports, Education, Animation, with owner override and domain-specific scoring weights.
+  - `ConceptEngine`: Discovers original concepts with 4 creative treatments (Comedy, Suspense, Emotional, Fast-paced).
+  - `AutonomousScriptwriter`: Bilingual Tamil Unicode, Tanglish, and English screenplays.
+  - `StoryboardPlanner`: Visual shot sequences with camera angles and generative visual prompts.
+  - `AnimationProductionEngine`: Generates genuine cartoon character expression frames via PIL and compiles animated scenes via FFmpeg.
+  - `AutonomousCreativeCritic`: Multi-point evaluation across 10 quality dimensions with targeted instructions and bounded revision loops (strictly cannot approve public social publishing).
+  - `CreativeGenomeManager`: Persistent channel brand voice, aesthetic presets, humor style, prohibited tropes, and multi-treatment experiments.
+  - `TrendIntelligenceService`: Permitted sources (no scraping, no copyright violations) to inspire original creations.
+  - `ModelRouter`: Cost and quality model routing with provider fallback and strict project budget caps.
+  - `AutonomousProductionManager`: Coordinates end-to-end production pipeline:
+    - **Workflow A (Original Autonomous Animation)**: Discovers premise, designs emotional arc, registers characters, writes bilingual script, generates storyboards, creates visual assets with PIL, renders 9:16 vertical video with FFmpeg, verifies bitstream decodability via QA verifier, critiques output, and publishes immutable version.
+    - **Workflow B (Universal Video Repurposing)**: Category detection across domains, multi-signal highlight extraction, and platform-tailored Shorts rendering.
+  - Frontend: `OriginalStudioView.tsx` with tabs for Autonomous Pipeline execution, Story Universe & Character Bibles, and Creative Concepts.
+  - Test suite: **102 automated backend tests passing in 41.18s with 0 warnings**; Next.js 16.4.5 Turbopack builds with 0 errors.
 
-## Exact Next Three Actions (Stage 5: Original AI Creation & Creator Brain Execution — CHECKPOINT 2)
-1. **Implement Brief-to-Script & Storyboard Workflows:**
-   - Define multi-shot scene schemas, visual prompt generators, narration/dialogue script models, and story beats.
-   - Support bilingual Tamil Unicode, Tanglish, and English script generation with cultural context preservation.
-2. **Build Creator Brain Provider Adapters for Multimodal Generation:**
-   - Image generation adapter (e.g. Flux, Stable Diffusion, Recraft, OpenAI DALL-E) with truthful capability and config reporting.
-   - Text-to-speech adapter (e.g. ElevenLabs, Kokoro, EdgeTTS) with Tamil voice synthesis and SSML support.
-   - Video generation adapter (e.g. Runway, Luma, Kling, Minimax) with honest parameter reporting.
-3. **Implement Full Task Planner Execution & Safety Gateway:**
-   - Creator Brain DAG runner executing multi-step generation pipelines with rollback and cost estimation.
-   - Enforce Section 20 policies: human-in-the-loop approval requirement before any content moves to publication.
+## Exact Next Three Actions (Stage 6: Approval Center)
+1. **Implement Immutable Approval Snapshot Model:**
+   - Define `ApprovalRequest` bound cryptographically to rendered media SHA-256, metadata, destination, publishing method, and scheduled release time.
+2. **Implement Backend Approval Gateway Enforcement:**
+   - Ensure all publishing paths and social API dispatches strictly reject requests lacking a valid, unrevoked matching approval signed by the human OWNER.
+3. **Build Invalidation Engine & Frontend Approval Center:**
+   - Any video edit or metadata modification must immediately invalidate previous approvals.
+   - Expand `ApprovalCenterView.tsx` with side-by-side video inspection, SHA-256 verification, destination checklist, and one-click approve/revoke controls.

@@ -96,6 +96,11 @@ class Project(Base):
     transcripts = relationship("Transcript", back_populates="project", cascade="all, delete-orphan")
     highlight_candidates = relationship("HighlightCandidate", back_populates="project", cascade="all, delete-orphan")
     edit_decision_lists = relationship("EditDecisionList", back_populates="project", cascade="all, delete-orphan")
+    story_universes = relationship("StoryUniverse", back_populates="project", cascade="all, delete-orphan")
+    content_concepts = relationship("ContentConcept", back_populates="project", cascade="all, delete-orphan")
+    animation_assets = relationship("AnimationAsset", back_populates="project", cascade="all, delete-orphan")
+    production_jobs = relationship("ProductionJob", back_populates="project", cascade="all, delete-orphan")
+    cost_records = relationship("CostRecord", back_populates="project", cascade="all, delete-orphan")
 
 
 class ProjectSettings(Base):
@@ -449,5 +454,288 @@ class RenderVersion(Base):
     created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
 
     edl = relationship("EditDecisionList", back_populates="render_versions")
+
+
+class StoryUniverse(Base):
+    """Persistent Story Universe containing world rules, lore, and character relationships."""
+    __tablename__ = "story_universes"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    project_id = Column(String(36), ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True)
+    name = Column(String(255), nullable=False)
+    genre = Column(String(100), default="Comedy Animation", nullable=False)
+    description = Column(Text, nullable=False)
+    world_rules_json = Column(JSON, nullable=True)
+    lore_timeline_json = Column(JSON, nullable=True)
+
+    created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
+    updated_at = Column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)
+
+    project = relationship("Project", back_populates="story_universes")
+    characters = relationship("CharacterBible", back_populates="universe", cascade="all, delete-orphan")
+    episodes = relationship("Episode", back_populates="universe", cascade="all, delete-orphan")
+
+
+class CharacterBible(Base):
+    """Persistent Character Bible defining identity, appearance, personality, and voice profiles."""
+    __tablename__ = "character_bibles"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    universe_id = Column(String(36), ForeignKey("story_universes.id", ondelete="CASCADE"), nullable=False, index=True)
+    name = Column(String(100), nullable=False)
+    archetype = Column(String(100), default="Protagonist", nullable=False)
+    species_or_type = Column(String(100), default="HUMAN", nullable=False)
+    appearance_description = Column(Text, nullable=False)
+    clothing_and_accessories = Column(Text, nullable=True)
+    personality_traits = Column(JSON, nullable=True)
+    voice_profile_json = Column(JSON, nullable=True)
+    movement_style = Column(String(255), nullable=True)
+    expressions_json = Column(JSON, nullable=True)
+    relationships_json = Column(JSON, nullable=True)
+    visual_seed = Column(Integer, default=42, nullable=False)
+    reference_asset_id = Column(String(36), nullable=True)
+
+    created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
+    updated_at = Column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)
+
+    universe = relationship("StoryUniverse", back_populates="characters")
+
+
+class Episode(Base):
+    """Episode continuity within a story universe."""
+    __tablename__ = "episodes"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    universe_id = Column(String(36), ForeignKey("story_universes.id", ondelete="CASCADE"), nullable=False, index=True)
+    episode_number = Column(Integer, nullable=False)
+    title = Column(String(255), nullable=False)
+    synopsis = Column(Text, nullable=False)
+    status = Column(String(50), default="PLANNED", nullable=False)
+    continuity_notes = Column(Text, nullable=True)
+    next_episode_hook = Column(Text, nullable=True)
+
+    created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
+    updated_at = Column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)
+
+    universe = relationship("StoryUniverse", back_populates="episodes")
+    clues = relationship("ClueTracker", back_populates="introduced_episode")
+
+
+class ClueTracker(Base):
+    """Mystery, clue, and reveal tracker across episodic entertainment."""
+    __tablename__ = "clue_trackers"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    universe_id = Column(String(36), ForeignKey("story_universes.id", ondelete="CASCADE"), nullable=False, index=True)
+    mystery_name = Column(String(255), nullable=False)
+    clue_description = Column(Text, nullable=False)
+    introduced_episode_id = Column(String(36), ForeignKey("episodes.id", ondelete="SET NULL"), nullable=True)
+    resolved_episode_id = Column(String(36), nullable=True)
+    status = Column(String(50), default="UNRESOLVED", nullable=False)
+    created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+    introduced_episode = relationship("Episode", back_populates="clues")
+
+
+class ContentConcept(Base):
+    """Discovered or planned content idea with emotional targets and category profiles."""
+    __tablename__ = "content_concepts"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    project_id = Column(String(36), ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True)
+    title = Column(String(255), nullable=False)
+    premise = Column(Text, nullable=False)
+    category = Column(String(50), default="ANIMATION", nullable=False)
+    primary_emotion = Column(String(50), default="CURIOSITY", nullable=False)
+    secondary_emotion = Column(String(50), nullable=True)
+    target_audience = Column(String(100), default="General Entertainment", nullable=False)
+    estimated_duration_seconds = Column(Integer, default=60, nullable=False)
+    alternatives_json = Column(JSON, nullable=True)
+    selection_rationale = Column(Text, nullable=True)
+    status = Column(String(50), default="CONCEPT", nullable=False)
+    trend_source_id = Column(String(36), nullable=True)
+
+    created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+    project = relationship("Project", back_populates="content_concepts")
+    scripts = relationship("Script", back_populates="concept", cascade="all, delete-orphan")
+
+
+class Script(Base):
+    """Full dialogue and scene script with bilingual emotion directions."""
+    __tablename__ = "scripts"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    concept_id = Column(String(36), ForeignKey("content_concepts.id", ondelete="CASCADE"), nullable=False, index=True)
+    title = Column(String(255), nullable=False)
+    language = Column(String(20), default="ta-en", nullable=False)
+    logline = Column(Text, nullable=False)
+    synopsis = Column(Text, nullable=False)
+    dialogue_json = Column(JSON, nullable=False)
+    scene_count = Column(Integer, default=1, nullable=False)
+    status = Column(String(50), default="DRAFT", nullable=False)
+
+    created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
+    updated_at = Column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)
+
+    concept = relationship("ContentConcept", back_populates="scripts")
+    storyboards = relationship("Storyboard", back_populates="script", cascade="all, delete-orphan")
+
+
+class Storyboard(Base):
+    """Visual scene breakdown, camera angles, emotional cues, and visual prompts."""
+    __tablename__ = "storyboards"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    script_id = Column(String(36), ForeignKey("scripts.id", ondelete="CASCADE"), nullable=False, index=True)
+    scene_number = Column(Integer, nullable=False)
+    scene_heading = Column(String(255), nullable=False)
+    visual_description = Column(Text, nullable=False)
+    camera_direction = Column(String(100), default="MEDIUM_SHOT", nullable=False)
+    emotion_target = Column(String(50), default="NEUTRAL", nullable=False)
+    character_ids = Column(JSON, nullable=True)
+    dialogue_line = Column(Text, nullable=True)
+    duration_seconds = Column(Float, default=5.0, nullable=False)
+    visual_prompt = Column(Text, nullable=True)
+    generated_asset_id = Column(String(36), nullable=True)
+    audio_cue = Column(String(255), nullable=True)
+
+    created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+    script = relationship("Script", back_populates="storyboards")
+
+
+class AnimationAsset(Base):
+    """Persistent animation asset (character rig, background, talking object, frame)."""
+    __tablename__ = "animation_assets"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    project_id = Column(String(36), ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True)
+    asset_name = Column(String(255), nullable=False)
+    asset_type = Column(String(50), nullable=False)
+    style_preset = Column(String(50), default="2D_CARTOON", nullable=False)
+    storage_path = Column(String(1024), nullable=False)
+    sha256_hash = Column(String(64), nullable=False)
+    metadata_json = Column(JSON, nullable=True)
+
+    created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+    project = relationship("Project", back_populates="animation_assets")
+
+
+class CriticReview(Base):
+    """Independent multi-point quality evaluation and revision recommendations."""
+    __tablename__ = "critic_reviews"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    target_type = Column(String(50), nullable=False)
+    target_id = Column(String(36), nullable=False, index=True)
+    overall_score = Column(Float, nullable=False)
+    originality_score = Column(Float, nullable=False)
+    hook_strength_score = Column(Float, nullable=False)
+    pacing_score = Column(Float, nullable=False)
+    emotional_progression_score = Column(Float, nullable=False)
+    character_consistency_score = Column(Float, nullable=False)
+    visual_quality_score = Column(Float, nullable=False)
+    audio_balance_score = Column(Float, nullable=False)
+    subtitle_accuracy_score = Column(Float, nullable=False)
+    strengths = Column(JSON, nullable=False)
+    weaknesses = Column(JSON, nullable=False)
+    revision_instructions = Column(JSON, nullable=False)
+    verdict = Column(String(50), default="APPROVED_FOR_REVIEW", nullable=False)
+    iteration_number = Column(Integer, default=1, nullable=False)
+
+    created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+
+class CreativeGenome(Base):
+    """Persistent creative identity, brand voice, aesthetic rules, and spend limits."""
+    __tablename__ = "creative_genomes"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), unique=True, nullable=False)
+    channel_name = Column(String(255), nullable=True)
+    brand_voice_description = Column(Text, nullable=True)
+    favorite_genres = Column(JSON, nullable=True)
+    humor_style = Column(String(100), default="WITTY_RELATABLE", nullable=False)
+    visual_aesthetic_preset = Column(String(100), default="MODERN_VIBRANT", nullable=False)
+    preferred_editing_pace = Column(String(50), default="DYNAMIC", nullable=False)
+    approved_tropes = Column(JSON, nullable=True)
+    prohibited_tropes = Column(JSON, nullable=True)
+    spending_limits_json = Column(JSON, nullable=True)
+
+    created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
+    updated_at = Column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)
+
+
+class CreativeExperiment(Base):
+    """Creative experiment tracking alternative treatments for a concept."""
+    __tablename__ = "creative_experiments"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    project_id = Column(String(36), ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True)
+    hypothesis = Column(Text, nullable=False)
+    treatments_json = Column(JSON, nullable=False)
+    winning_treatment = Column(String(100), nullable=True)
+    owner_feedback = Column(Text, nullable=True)
+    observed_metrics_json = Column(JSON, nullable=True)
+    status = Column(String(50), default="ACTIVE", nullable=False)
+
+    created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+
+class TrendItem(Base):
+    """Permitted trend intelligence topic to inspire original content creation."""
+    __tablename__ = "trend_items"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    source_service = Column(String(100), nullable=False)
+    topic_title = Column(String(255), nullable=False)
+    description = Column(Text, nullable=True)
+    category = Column(String(50), default="ENTERTAINMENT", nullable=False)
+    region = Column(String(10), default="IN", nullable=False)
+    detected_language = Column(String(20), default="ta-en", nullable=False)
+    raw_evidence_json = Column(JSON, nullable=True)
+
+    discovered_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+
+class ProductionJob(Base):
+    """Durable autonomous production manager orchestrating end-to-end pipelines."""
+    __tablename__ = "production_jobs"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    project_id = Column(String(36), ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True)
+    pipeline_type = Column(String(50), default="ORIGINAL_ANIMATION", nullable=False)
+    current_step = Column(String(50), default="IDEA_DISCOVERY", nullable=False)
+    status = Column(String(50), default="QUEUED", nullable=False)
+    progress_percent = Column(Integer, default=0, nullable=False)
+    budget_limit_usd = Column(Float, default=5.0, nullable=False)
+    cost_spent_usd = Column(Float, default=0.0, nullable=False)
+    state_data_json = Column(JSON, nullable=True)
+    error_message = Column(Text, nullable=True)
+
+    created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
+    updated_at = Column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)
+
+    project = relationship("Project", back_populates="production_jobs")
+
+
+class CostRecord(Base):
+    """Transparent cost and token usage tracking per task, model, and project."""
+    __tablename__ = "cost_records"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    project_id = Column(String(36), ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True)
+    task_type = Column(String(50), nullable=False)
+    provider_name = Column(String(100), nullable=False)
+    model_name = Column(String(100), nullable=False)
+    tokens_or_units = Column(Integer, default=0, nullable=False)
+    cost_usd = Column(Float, default=0.0, nullable=False)
+
+    created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+    project = relationship("Project", back_populates="cost_records")
+
 
 

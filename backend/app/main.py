@@ -5,6 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from backend.app.api.v1.endpoints import (
     auth,
+    creative,
     creator_brain,
     devices,
     edl,
@@ -74,6 +75,7 @@ app.include_router(transcripts.router, prefix=f"{settings.API_PREFIX}/transcript
 app.include_router(highlights.router, prefix=f"{settings.API_PREFIX}/highlights", tags=["highlights"])
 app.include_router(edl.router, prefix=f"{settings.API_PREFIX}/edl", tags=["edl"])
 app.include_router(render.router, prefix=f"{settings.API_PREFIX}/render", tags=["render"])
+app.include_router(creative.router, prefix=f"{settings.API_PREFIX}/creative", tags=["creative"])
 app.include_router(devices.router, prefix=f"{settings.API_PREFIX}/devices", tags=["devices"])
 app.include_router(creator_brain.router, prefix=settings.API_PREFIX)
 app.include_router(system.router, prefix=settings.API_PREFIX)

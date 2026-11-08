@@ -66,13 +66,19 @@ This roadmap tracks progress across all implementation stages defined in Section
 - [x] Full interactive Studio Editor frontend (`LongToShortsView.tsx`) with boundary controls, reframe presets, caption styling, audio toggles, live render progress, and in-app review
 - [x] Stage 4 Gate: Selected clip renders to valid MP4; edit changes create new immutable version without overwriting prior version. (PASSED)
 
-### Stage 5 — Original AI Creation & Creator Brain Execution
-- [ ] Brief-to-script and storyboard workflows
-- [ ] Creator Brain complete planning, routing, tool invocation, and memory lifecycle
-- [ ] Evaluation and schema validation
-- [ ] Image, video, speech, and sound effect provider adapters
-- [ ] Rights, provenance, and generation cost estimation
-- [ ] Stage 5 Gate: Creator Brain executes end-to-end original workflow or safely reports unconfigured providers. **(CHECKPOINT 2)**
+### Stage 5 — Autonomous Creative Intelligence, Animation & Storytelling
+- [x] Brief-to-script, storyboard, and concept workflows (`ConceptEngine`, `AutonomousScriptwriter`, `StoryboardPlanner`)
+- [x] Psychological Emotional Arc Designer (`EmotionalArcDesigner` across 18 supported emotions)
+- [x] Story Universe and Character Memory (`StoryUniverseManager`, `CharacterBible`, `Episode`, `ClueTracker`)
+- [x] Universal Video Category Intelligence (`UniversalVideoCategoryDetector` for Gaming, Tech, Movies, Podcasts, Sports, Education, Animation)
+- [x] Original Animation Production Engine (`AnimationProductionEngine`: character asset generator, PIL cartoon frames, FFmpeg scene compiler)
+- [x] Autonomous Creative Critic (`AutonomousCreativeCritic`: 10-point evaluation, targeted instructions, bounded revisions, no self-approval policy)
+- [x] Creative Genome and Experiment Lab (`CreativeGenomeManager`: brand voice, preferences, spend limits, multi-treatment tracking)
+- [x] Social Trend Intelligence (`TrendIntelligenceService`: authorized sources only, no scraping, no copyright violations)
+- [x] Model Intelligence and Cost Router (`ModelRouter`: task matching, provider fallback, hard budget caps)
+- [x] Autonomous Production Manager (`AutonomousProductionManager`: end-to-end orchestration of Workflow A Original Animation and Workflow B Universal Repurposing)
+- [x] Professional Studio Frontend (`OriginalStudioView.tsx`: Pipeline execution, Universe & Character management, Creative Concepts review)
+- [x] Stage 5 Gate: Creator Brain executes end-to-end original workflow or safely reports unconfigured providers. **(CHECKPOINT 2 — PASSED)**
 
 ### Stage 6 — Approval Center
 - [ ] Immutable approval snapshot bound to media SHA-256, metadata, destination, method, schedule

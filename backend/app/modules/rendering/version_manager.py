@@ -12,8 +12,30 @@ class VersionManager:
     Never overwrites or deletes previously rendered revisions.
     """
 
-    def __init__(self):
-        self.storage = get_storage_driver()
+    def __init__(self, storage_driver=None, base_storage_dir=None):
+        if storage_driver:
+            self.storage = storage_driver
+        elif base_storage_dir:
+            from backend.app.modules.media.storage import LocalStorageDriver
+            self.storage = LocalStorageDriver(base_dir=base_storage_dir)
+        else:
+            self.storage = get_storage_driver()
+
+    def get_next_version_number(self, project_id: str, edl_id: str) -> int:
+        clips_dir = self.storage._resolve_safe_path(f"projects/{project_id}/clips/{edl_id}/versions")
+        if not clips_dir.exists():
+            return 1
+        existing_versions = []
+        for p in clips_dir.glob("v*"):
+            if p.is_dir() and p.name[1:].isdigit():
+                existing_versions.append(int(p.name[1:]))
+        return max(existing_versions, default=0) + 1
+
+    def prepare_version_output_path(self, project_id: str, edl_id: str, version_number: int) -> Path:
+        rel_path = f"projects/{project_id}/clips/{edl_id}/versions/v{version_number}/final.mp4"
+        full_path = self.storage._resolve_safe_path(rel_path)
+        full_path.parent.mkdir(parents=True, exist_ok=True)
+        return full_path
 
     def get_version_rel_dir(self, project_id: str, edl_id: str, version_number: int) -> str:
         return f"projects/{project_id}/clips/{edl_id}/versions/v{version_number}"

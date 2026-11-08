@@ -9,6 +9,7 @@ import SystemStatusView from "@/components/SystemStatusView";
 import SettingsView from "@/components/SettingsView";
 import LongToShortsView from "@/components/LongToShortsView";
 import AssetLibraryView from "@/components/AssetLibraryView";
+import OriginalStudioView from "@/components/OriginalStudioView";
 import type { Project, SystemHealth } from "@creator-os/shared-types";
 import { ShieldCheck, Video, Scissors, Film, Clock, Sparkles } from "lucide-react";
 
@@ -121,23 +122,8 @@ export default function DashboardPage() {
             <AssetLibraryView projects={projects} />
           )}
 
-          {currentScreen === "original_studio" && (
-            <div className="bg-surface-850 rounded-xl border border-surface-800 p-8 text-center max-w-xl mx-auto shadow-xl">
-              <Video className="w-12 h-12 text-brand-500 mx-auto mb-3" />
-              <h3 className="text-base font-bold text-white">Original Video Creation Studio</h3>
-              <p className="text-xs text-gray-400 mt-2 leading-relaxed">
-                Stage 5. Generates bilingual Tamil, English, and Tanglish original entertainment videos
-                from brief to script, voiceover, storyboard, visual assets, and vertical 9:16 rendering.
-              </p>
-              <div className="mt-4 flex justify-center gap-3">
-                <button
-                  onClick={() => setCurrentScreen("command_center")}
-                  className="px-4 py-2 bg-brand-600 hover:bg-brand-500 text-white rounded-lg text-xs font-semibold"
-                >
-                  Open Creator Brain Command
-                </button>
-              </div>
-            </div>
+          {(currentScreen === "original_studio" || currentScreen === "idea_studio") && (
+            <OriginalStudioView projects={projects} />
           )}
 
           {/* For any other screen not explicitly covered */}
@@ -149,6 +135,8 @@ export default function DashboardPage() {
             "approval_center",
             "long_to_shorts",
             "original_studio",
+            "idea_studio",
+            "asset_library",
           ].includes(currentScreen) && (
             <div className="bg-surface-850 rounded-xl border border-surface-800 p-8 text-center max-w-xl mx-auto shadow-xl">
               <Sparkles className="w-10 h-10 text-gray-500 mx-auto mb-3" />
