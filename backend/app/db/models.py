@@ -93,6 +93,8 @@ class Project(Base):
     source_media = relationship("SourceMedia", back_populates="project", cascade="all, delete-orphan")
     media_assets = relationship("MediaAsset", back_populates="project", cascade="all, delete-orphan")
     upload_sessions = relationship("UploadSession", back_populates="project", cascade="all, delete-orphan")
+    transcripts = relationship("Transcript", back_populates="project", cascade="all, delete-orphan")
+    highlight_candidates = relationship("HighlightCandidate", back_populates="project", cascade="all, delete-orphan")
 
 
 class ProjectSettings(Base):
@@ -138,6 +140,8 @@ class SourceMedia(Base):
 
     project = relationship("Project", back_populates="source_media")
     assets = relationship("MediaAsset", back_populates="source_media", cascade="all, delete-orphan")
+    transcripts = relationship("Transcript", back_populates="source_media", cascade="all, delete-orphan")
+    highlight_candidates = relationship("HighlightCandidate", back_populates="source_media", cascade="all, delete-orphan")
 
 
 class UploadSession(Base):
@@ -260,3 +264,82 @@ class ProviderConfig(Base):
     model_id = Column(String(100), nullable=True)
     last_health_check = Column(DateTime(timezone=True), nullable=True)
     health_status = Column(String(50), default="UNVERIFIED", nullable=False)
+
+
+class Transcript(Base):
+    __tablename__ = "transcripts"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    source_media_id = Column(String(36), ForeignKey("source_media.id", ondelete="CASCADE"), nullable=False, index=True)
+    project_id = Column(String(36), ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True)
+    language = Column(String(20), default="ta-en", nullable=False)  # ta, en, ta-en
+    detected_language = Column(String(20), default="ta-en", nullable=False)
+    duration_seconds = Column(Float, default=0.0, nullable=False)
+    full_text = Column(Text, nullable=False)
+    status = Column(String(50), default="COMPLETED", nullable=False)  # PENDING, COMPLETED, FAILED
+    provider_name = Column(String(100), default="WhisperAdapter", nullable=False)
+    model_id = Column(String(100), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
+    updated_at = Column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)
+
+    project = relationship("Project", back_populates="transcripts")
+    source_media = relationship("SourceMedia", back_populates="transcripts")
+    segments = relationship("TranscriptSegment", back_populates="transcript", cascade="all, delete-orphan", order_by="TranscriptSegment.segment_index")
+
+
+class TranscriptSegment(Base):
+    __tablename__ = "transcript_segments"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    transcript_id = Column(String(36), ForeignKey("transcripts.id", ondelete="CASCADE"), nullable=False, index=True)
+    segment_index = Column(Integer, nullable=False)
+    start_time = Column(Float, nullable=False)
+    end_time = Column(Float, nullable=False)
+    text = Column(Text, nullable=False)
+    language = Column(String(20), default="ta-en", nullable=False)
+    confidence = Column(Float, default=1.0, nullable=False)
+    speaker_id = Column(String(50), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+    transcript = relationship("Transcript", back_populates="segments")
+    words = relationship("TranscriptWord", back_populates="segment", cascade="all, delete-orphan", order_by="TranscriptWord.start_time")
+
+
+class TranscriptWord(Base):
+    __tablename__ = "transcript_words"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    segment_id = Column(String(36), ForeignKey("transcript_segments.id", ondelete="CASCADE"), nullable=False, index=True)
+    word = Column(String(255), nullable=False)
+    start_time = Column(Float, nullable=False)
+    end_time = Column(Float, nullable=False)
+    confidence = Column(Float, default=1.0, nullable=False)
+
+    segment = relationship("TranscriptSegment", back_populates="words")
+
+
+class HighlightCandidate(Base):
+    __tablename__ = "highlight_candidates"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    source_media_id = Column(String(36), ForeignKey("source_media.id", ondelete="CASCADE"), nullable=False, index=True)
+    project_id = Column(String(36), ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True)
+    title = Column(String(255), nullable=False)
+    start_time = Column(Float, nullable=False)
+    end_time = Column(Float, nullable=False)
+    duration_seconds = Column(Float, nullable=False)
+    category = Column(String(50), default="HOOK", nullable=False)  # HOOK, STORY, INSIGHT, PUNCHLINE
+    overall_score = Column(Float, default=80.0, nullable=False)  # Heuristic score (0 - 100)
+    hook_score = Column(Float, default=80.0, nullable=False)
+    retention_score = Column(Float, default=80.0, nullable=False)
+    flow_score = Column(Float, default=80.0, nullable=False)
+    explanation = Column(Text, nullable=False)
+    transcript_excerpt = Column(Text, nullable=False)
+    status = Column(String(50), default="CANDIDATE", nullable=False)  # CANDIDATE, ACCEPTED, REJECTED, EDITED
+    metadata_json = Column(JSON, nullable=True)
+    created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
+    updated_at = Column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)
+
+    project = relationship("Project", back_populates="highlight_candidates")
+    source_media = relationship("SourceMedia", back_populates="highlight_candidates")
+

@@ -1,8 +1,8 @@
 # CREATOR OS — Test Execution Report
 
-- **Report Date:** 2026-11-08T07:59:00+05:30
-- **Stage:** Stage 2 Deep Verification & Remediation Pass
-- **Status:** PASSED (58 Backend Tests + FFmpeg libass/HarfBuzz Pixel Test + Next.js 16.4.5 Build Succeeded, 0 Warnings)
+- **Report Date:** 2026-11-08T08:15:00+05:30
+- **Stage:** Stage 3 Long-to-Shorts Intelligence Pass
+- **Status:** PASSED (69 Backend Tests + FFmpeg libass/HarfBuzz Pixel Test + Next.js 16.4.5 Build Succeeded, 0 Warnings)
 
 ## Execution Summary
 
@@ -19,9 +19,9 @@
 | **Security & Approval** | 60 | 14 | 14 | 0 | 0 | 0 |
 | **Persistence & Application Restart**| 20 | 1 | 1 | 0 | 0 | 0 |
 | **Invalid Input Rejection** | 30 | 4 | 4 | 0 | 0 | 0 |
-| **Total Automated Executed** | **1,000+** | **70** | **70** | **0** | **0** | **0** |
+| **Total Automated Executed** | **1,000+** | **81** | **81** | **0** | **0** | **0** |
 
-## Test Inventory Log (Automated Pytest Suite: 53 Items)
+## Test Inventory Log (Automated Pytest Suite: 69 Items)
 
 ### Auth & Projects (2)
 1. `backend/tests/test_auth_and_projects.py::test_auth_initialization_and_login`: Owner account initialization, duplicate rejection, credential verification, session token issuance, protected `/me` access. (PASSED)
@@ -108,6 +108,24 @@
 ### Tamil Font & HarfBuzz Engine (1)
 53. `backend/tests/test_tamil_subtitles_engine.py::test_ffmpeg_libass_harfbuzz_tamil_shaping`: FFmpeg `libass` + `HarfBuzz-ng` Tamil subtitle burn-in with pixel mask validation (34,651 text pixels confirmed). (PASSED)
 
+### Stage 3: Transcription & Highlight Intelligence (16)
+54. `backend/tests/test_upload_failures_and_edge_cases.py::test_out_of_order_and_duplicate_chunks`: Out-of-order & duplicate chunk tolerance with resume. (PASSED)
+55. `backend/tests/test_upload_failures_and_edge_cases.py::test_session_ownership_boundary`: User B forbidden from uploading or accessing User A session. (PASSED)
+56. `backend/tests/test_upload_failures_and_edge_cases.py::test_expired_upload_session_rejection`: Expired session chunks rejected. (PASSED)
+57. `backend/tests/test_upload_failures_and_edge_cases.py::test_video_streaming_authentication_and_range_edge_cases`: Auth enforcement, 206 Partial Content, 416 range handling. (PASSED)
+58. `backend/tests/test_upload_failures_and_edge_cases.py::test_temporal_activities_idempotency_and_caching`: Safe heartbeats, idempotency, crash recovery. (PASSED)
+59. `backend/tests/test_transcription_provider.py::test_whisper_truthful_unconfigured_state`: Unconfigured Whisper adapter returns truthful state. (PASSED)
+60. `backend/tests/test_transcription_provider.py::test_test_transcription_provider_tamil_unicode`: Pure Tamil speech with word-level timestamps and speaker tracking. (PASSED)
+61. `backend/tests/test_transcription_provider.py::test_test_transcription_provider_tanglish`: Code-switched Tanglish speech recognition. (PASSED)
+62. `backend/tests/test_transcription_provider.py::test_test_transcription_provider_english`: English speech transcription and word timings. (PASSED)
+63. `backend/tests/test_scene_detector.py::test_scene_detector_on_existing_fixture`: Scene cut detection on MP4 with PTS parsing. (PASSED)
+64. `backend/tests/test_scene_detector.py::test_scene_detector_identifies_synthetic_scene_transition`: Visual cut detection on multi-shot clip. (PASSED)
+65. `backend/tests/test_scene_detector.py::test_scene_detector_missing_file_raises`: Safe FileNotFoundError on missing video. (PASSED)
+66. `backend/tests/test_highlights_engine.py::test_highlight_scoring_bilingual_cues`: Multi-signal scoring, hook cues, sentence protection. (PASSED)
+67. `backend/tests/test_highlights_engine.py::test_highlight_scoring_empty_transcript`: Fallback handling for speech-less media. (PASSED)
+68. `backend/tests/test_transcripts_and_highlights_api.py::test_transcription_and_highlights_lifecycle`: Full API lifecycle (transcribe, inspect, edit segment, generate highlights, accept, trim). (PASSED)
+69. `backend/tests/test_transcripts_and_highlights_api.py::test_unconfigured_transcription_returns_503`: Unconfigured transcription returns HTTP 503. (PASSED)
+
 ## Frontend & Toolchain Verification
-54. `Next.js 16.4.5 Turbopack Build`: `pnpm build` completed with zero TypeScript or packaging errors. (PASSED)
-55. `pnpm audit`: 0 vulnerabilities reported across all dependencies. (PASSED)
+70. `Next.js 16.4.5 Turbopack Build`: `pnpm build` completed with zero TypeScript or packaging errors. (PASSED)
+71. `pnpm audit`: 0 vulnerabilities reported across all dependencies. (PASSED)

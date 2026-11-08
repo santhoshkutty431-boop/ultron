@@ -1,9 +1,9 @@
 # CREATOR OS — Next Session Handoff
 
 > **Mandatory Resumption Protocol:**
-> 1. Read `docs/NEXT_SESSION_HANDOFF.md`, `docs/CHECKPOINT_1_STAGE2.md`, `docs/PROJECT_STATE.md`, and `docs/ROADMAP.md`.
+> 1. Read `docs/NEXT_SESSION_HANDOFF.md`, `docs/PROJECT_STATE.md`, `docs/ROADMAP.md`, and `docs/TEST_REPORT.md`.
 > 2. Run `git status` on branch `main`.
-> 3. Verify test suite: `python -m pytest backend/tests -v` (53 tests passing) and `pnpm build`.
+> 3. Verify test suite: `python -m pytest backend/tests -v` (69 tests passing, 0 warnings) and `pnpm build`.
 > 4. Never repeat completed stages merely because conversation history reset.
 
 ## Completed Milestones
@@ -17,21 +17,29 @@
   - Project types: `ORIGINAL_CREATION`, `LONG_TO_SHORTS`.
   - Storage drivers: `LocalStorageDriver` with path traversal sanitization and `S3StorageDriver` interface.
   - Safe `FFprobeExtractor` with subprocess argument arrays, timeouts, rotation compensation, and typed exceptions.
-  - Resumable chunked upload API (`/api/v1/media/upload/init`, `/chunk`, `/status`, `/complete`, `/cancel`) with SHA-256 verification and automatic cleanup.
+  - Resumable chunked upload API with SHA-256 verification and automatic cleanup.
   - Video streaming endpoint with HTTP 206 Partial Content (Range requests) for browser timeline scrubbing.
   - Windows PC companion agent CLI (`packages/pc-agent/creator_pc_agent.py`) with device pairing, heartbeat, and resumable transfer.
-  - Temporal durable workflow (`MediaIngestionWorkflow`) and activities for checksums, FFprobe metadata, clean audio extraction, 720p proxy generation, and waveform peak data.
-  - Web UI: Functional `LongToShortsView` (upload zone, Web Crypto SHA-256, chunk progress, HTML5 streaming video player, FFprobe metadata cards), `AssetLibraryView`, and `SettingsView` (device pairing & revoke).
-  - Test Suite: **53 automated backend tests passing** in 10.04s; Next.js 16.4.5 Turbopack builds with 0 errors.
+  - Temporal durable workflow (`MediaIngestionWorkflow`) and activities with idempotency and safe heartbeats.
+- **Stage 3 Completed (Long-to-Shorts Intelligence):**
+  - Speech-to-text architecture: `BaseTranscriptionProvider`, production `WhisperTranscriptionProvider`, and isolated deterministic `TestTranscriptionProvider`.
+  - Truthful unconfigured reporting: returns clear 503 / unconfigured state when prerequisites are absent without falsifying AI capability.
+  - Bilingual speech recognition: verified Tamil Unicode (`வணக்கம் நண்பர்களே`), Tanglish (`Innaiku video-la...`), and English with word-level timestamps and speaker IDs.
+  - Database models: `Transcript`, `TranscriptSegment`, `TranscriptWord`, and `HighlightCandidate` stored in relational DB.
+  - Scene boundary detection: `SceneDetector` using FFmpeg `select='gt(scene,0.35)',showinfo` parsing frame numbers and PTS timestamps.
+  - Multi-signal highlight scoring engine: `HighlightScoringEngine` generating 9:16 Shorts candidates (15s-60s) respecting complete sentence boundaries.
+  - Multi-signal scoring: `hook_score` (first 3-5s linguistic cues), `retention_score` (speech density pacing), `flow_score` (scene transition bonus), and weighted `overall_score`.
+  - Transparent explanations and heuristic metadata disclaimers without fake view count claims.
+  - REST endpoints: `/api/v1/transcripts/transcribe/{media_id}`, `/{media_id}`, `/segments/{segment_id}`, `/api/v1/highlights/generate/{media_id}`, `/{media_id}`, `/{candidate_id}` with strict owner authorization boundaries.
+  - Web UI: Updated `LongToShortsView` with interactive Transcripts (editable segments, word inspect accordion) and Highlight Candidate cards.
+  - Test suite: **69 automated backend tests passing** in 6.28s; Next.js 16.4.5 Turbopack builds with 0 errors.
 
-## Exact Next Three Actions (Stage 3: Long-to-Shorts Intelligence)
-1. **Implement Transcription Provider Interfaces & Adapters:**
-   - Define typed `TranscriptionProvider` interface in `backend/app/modules/transcription/`.
-   - Build `WhisperAdapter` (for local or cloud Whisper) and deterministic `TestTranscriptionProvider` for fixture testing.
-2. **Build Timestamped Transcript Models & Timeline API:**
-   - Create `Transcript`, `TranscriptSegment`, and `TranscriptWord` database models supporting Tamil Unicode, English, and Tanglish mixed code-switching.
-   - Implement transcript retrieval and editable caption timing endpoints (`GET/PUT /api/v1/transcripts/{media_id}`).
-3. **Build Multi-Signal Highlight Candidate Generation Engine:**
-   - Implement scene boundary detection via FFmpeg scene filter (`select='gt(scene,0.4)'`).
-   - Implement multi-signal scoring engine (hook detection, retention signals, topic changes, punchline boundaries) preserving source timestamps.
-   - Build candidate review, ranking, deduplication, and trimming endpoints (`/api/v1/highlights/*`).
+## Exact Next Three Actions (Stage 4: Editing & Rendering)
+1. **Implement Clip Edit-Decision List (EDL) Model & Timeline State:**
+   - Define typed EDL schema supporting 9:16 crop framing coordinates (`crop_x`, `crop_y`, `crop_w`, `crop_h`), active speaker centering, HarfBuzz subtitle styling, and background audio ducking.
+   - Store immutable render checkpoints and version histories.
+2. **Implement FFmpeg Rendering Worker & Complex Filtergraph:**
+   - Construct safe FFmpeg argument array for 9:16 vertical reframe (`scale`, `crop`, `pad`), audio normalization/ducking, and libass HarfBuzz subtitle burn-in using `Noto Sans Tamil`.
+   - Implement Temporal durable workflow for rendering jobs with progress tracking and cancel cleanup.
+3. **Build Frontend Clip Trimmer & Preview Player:**
+   - Connect timeline scrubbing, subtitle preview, and render initiation to backend render endpoints.

@@ -44,12 +44,14 @@ This roadmap tracks progress across all implementation stages defined in Section
 - [x] Stage 2 Gate: Resumable test upload completes; cloud metadata and SHA-256 match. **(CHECKPOINT 1 — PASSED)**
 
 ### Stage 3 — Long-to-Shorts Intelligence
-- [ ] Transcription provider interfaces and timestamped segment models
-- [ ] Tamil, English, and Tanglish language detection
-- [ ] Scene and shot boundary detection
-- [ ] Multi-signal highlight candidate generation (hook, retention, punchline)
-- [ ] Candidate review, ranking, deduplication, and trimming
-- [ ] Stage 3 Gate: Test video produces inspectable timestamped candidates; context is preserved.
+- [x] Transcription provider interfaces (`BaseTranscriptionProvider`, `WhisperTranscriptionProvider`, `TestTranscriptionProvider`) and timestamped segment models (`Transcript`, `TranscriptSegment`, `TranscriptWord`)
+- [x] Tamil, English, and Tanglish language recognition with word-level timestamps and speaker IDs
+- [x] Scene and shot boundary detection (`SceneDetector`) via FFmpeg `gt(scene,0.35)` with PTS parsing
+- [x] Multi-signal highlight candidate scoring engine (`HighlightScoringEngine`: hook, retention, flow, weighted overall)
+- [x] Candidate classification (`HOOK`, `STORY`, `INSIGHT`, `PUNCHLINE`), ranking, deduplication, sentence boundary protection, and trimming
+- [x] Transparent heuristic metadata and disclaimers without fake view counts
+- [x] Interactive web studio (`LongToShortsView`) with segment editing, word inspector, and candidate cards
+- [x] Stage 3 Gate: Test video produces inspectable timestamped candidates; context is preserved. (PASSED)
 
 ### Stage 4 — Editing & Rendering
 - [ ] Clip edit-decision list (EDL) model

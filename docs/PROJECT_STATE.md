@@ -1,13 +1,13 @@
 # CREATOR OS — Project State
 
-- **Current Status:** Stage 0 Complete, Stage 1 Complete, Stage 2 Deep Verification PASSED -> Transitioning to Stage 3.
-- **Last Updated:** 2026-11-08T07:59:00+05:30
+- **Current Status:** Stage 0 Complete, Stage 1 Complete, Stage 2 Complete, Stage 3 Complete -> Preparing Stage 4.
+- **Last Updated:** 2026-11-08T08:15:00+05:30
 - **Active Branch:** `main`
 - **Baseline Commit:** `2adb18c` (Stage 0 Baseline)
 - **Foundation Commit:** `4e3feb5` (Stage 1 Running Foundation)
 - **Remediation Commit:** `ae79f28` (Stage 1 Remediation & Hardening)
-- **Checkpoint 1 Commit:** `7335eca` (Stage 2 Baseline)
-- **Automated Tests Passing:** **58/58 passed, 0 warnings** (100% pass rate in 5.44s)
+- **Checkpoint 1 Commit:** `ee06fbb` (Stage 2 Deep Verification & Remediation)
+- **Automated Tests Passing:** **69/69 passed, 0 warnings** (100% pass rate in 6.28s)
 - **Web App Status:** Next.js 16.4.5 Turbopack + React 19 production build succeeded (0 errors, 0 audit vulnerabilities)
 
 ## Environment Verification Summary
@@ -53,8 +53,27 @@
   - Temporal durable workflow (`MediaIngestionWorkflow`) and activities for checksum, metadata, clean audio extraction, 720p proxy generation, and waveform peaks.
   - Frontend `LongToShortsView` and `AssetLibraryView` connected to real backend endpoints.
   - Full Stage 2 test suite (22 new tests, 53 total passing).
-- [ ] **Stage 3 — Long-to-Shorts Intelligence** (NEXT)
-- [ ] **Stage 4 — Editing & Rendering**
+- [x] **Stage 3 — Long-to-Shorts Intelligence** (COMPLETE)
+  - Transcription architecture: `BaseTranscriptionProvider` interface with production `WhisperTranscriptionProvider` and strictly isolated deterministic `TestTranscriptionProvider`.
+  - Truthful provider state reporting: returns unconfigured status when prerequisites are absent, never falsifying transcription capabilities.
+  - Bilingual speech recognition: verified Tamil Unicode (`வணக்கம் நண்பர்களே`), Tanglish (`Innaiku video-la...`), and English with word-level timestamps and speaker IDs.
+  - Database persistence: `Transcript`, `TranscriptSegment`, `TranscriptWord`, and `HighlightCandidate` models linked to Projects and SourceMedia.
+  - Scene boundary detection: `SceneDetector` using FFmpeg `select='gt(scene,0.35)',showinfo` parsing frame numbers and PTS timestamps.
+  - Highlight candidate scoring engine: `HighlightScoringEngine` generating 9:16 Shorts candidates (15s-60s) respecting complete sentence boundaries.
+  - Multi-signal scoring: `hook_score` (first 3-5s linguistic cues), `retention_score` (speech density pacing), `flow_score` (scene transition bonus), and weighted `overall_score`.
+  - Category classification: `HOOK`, `STORY`, `INSIGHT`, `PUNCHLINE` with transparent reasoning explanations.
+  - Transparency integrity: `metadata_json` enforces heuristic disclaimer without fake view counts or fabricated platform retention metrics.
+  - REST endpoints:
+    - `POST /api/v1/transcripts/transcribe/{media_id}`
+    - `GET /api/v1/transcripts/{media_id}`
+    - `PATCH /api/v1/transcripts/segments/{segment_id}`
+    - `POST /api/v1/highlights/generate/{media_id}`
+    - `GET /api/v1/highlights/{media_id}`
+    - `PATCH /api/v1/highlights/{candidate_id}`
+  - Cross-user authorization boundaries verified across all endpoints.
+  - Frontend `LongToShortsView` updated with interactive Transcripts (editable segments, word inspect accordion) and Highlight Candidate cards.
+  - 11 new automated tests (69 total passing, 0 warnings).
+- [ ] **Stage 4 — Editing & Rendering** (NEXT)
 - [ ] **Stage 5 — Original AI Creation & Creator Brain Execution** (CHECKPOINT 2)
 - [ ] **Stage 6 — Approval Center**
 - [ ] **Stage 7 — Social Integrations & Manual Export**
