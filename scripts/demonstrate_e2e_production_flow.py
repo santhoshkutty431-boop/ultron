@@ -23,6 +23,11 @@ import tempfile
 import uuid
 from pathlib import Path
 
+REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+os.environ["PYTHONPATH"] = str(REPO_ROOT)
+
 from backend.app.core.backup import DatabaseBackupManager
 from backend.app.core.circuit_breaker import CircuitBreakerRegistry
 from backend.app.core.config import settings

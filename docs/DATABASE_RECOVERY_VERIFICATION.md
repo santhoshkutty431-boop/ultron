@@ -144,6 +144,40 @@ recovery_target_action = 'promote'
 
 | Test Suite / Script | Cases | Result | Verifications |
 | :--- | :--- | :--- | :--- |
+| [`verify_postgres_pitr_isolated.py`](file:///C:/Users/Admin/Music/creator%20v1/scripts/verify_postgres_pitr_isolated.py) | 10 Steps | **VERIFIED (100%)** | Full physical PITR: `initdb`, `pg_basebackup -Xs`, continuous WAL archiving, `recovery.signal`, target recovery stop before disaster commit, promotion to Timeline 2 |
 | [`test_postgres_backup.py`](file:///C:/Users/Admin/Music/creator%20v1/backend/tests/test_postgres_backup.py) | 7 | **PASSED (100%)** | URL parsing, AES-256-GCM encryption/decryption, SHA-256 hashes, integrity checks, isolated restore, retention pruning, WAL & PITR config |
 | [`demonstrate_e2e_production_flow.py`](file:///C:/Users/Admin/Music/creator%20v1/scripts/demonstrate_e2e_production_flow.py) (Step J) | 1 | **PASSED (100%)** | Online hot backup creation, isolated file restore, 42 SQLite tables verified via `PRAGMA integrity_check;` |
 | [`verify_stage8_acceptance.py`](file:///C:/Users/Admin/Music/creator%20v1/scripts/verify_stage8_acceptance.py) (Check 8) | 1 | **PASSED (100%)** | Backup creation, size check, SHA-256 calculation, and integrity check passing |
+
+---
+
+## 6. Physical PostgreSQL Point-in-Time Recovery (PITR) Execution Record
+
+- **Test Execution Script:** [`scripts/verify_postgres_pitr_isolated.py`](file:///C:/Users/Admin/Music/creator%20v1/scripts/verify_postgres_pitr_isolated.py)
+- **Persistent JSON Audit Artifact:** [`storage/backups/postgres_pitr_audit.json`](file:///C:/Users/Admin/Music/creator%20v1/storage/backups/postgres_pitr_audit.json)
+- **Target Recovery Time ($T_{\text{target}}$):** `2026-11-08 12:51:07.493619+05:30`
+- **Engine Verified:** PostgreSQL 15.8 (x64)
+- **Base Backup:** `pg_basebackup -h 127.0.0.1 -p 55432 -U postgres -D basebackup -Fp -Xs -v`
+- **Base Backup Validator:** `pg_verifybackup basebackup` (PASSED)
+- **Archived WAL Segments:** 4 segments (`000000010000000000000001`, `000000010000000000000002`, `000000010000000000000002.00000028.backup`, `000000010000000000000003`)
+- **Restored Cluster Port:** `55433`
+- **Restored Cluster Timeline:** Successfully promoted to Timeline 2
+- **Recovery Log Proof:**
+  ```text
+  LOG: starting point-in-time recovery to 2026-11-08 12:51:07.493619+05:30
+  LOG: starting backup recovery with redo LSN 0/2000028, checkpoint LSN 0/2000060, on timeline ID 1
+  LOG: completed backup recovery with redo LSN 0/2000028 and end LSN 0/2000100
+  LOG: consistent recovery state reached at 0/2000100
+  LOG: recovery stopping before commit of transaction 726, time 2026-11-08 12:51:09.527033+05:30
+  LOG: last completed transaction was at log time 2026-11-08 12:51:07.461814+05:30
+  LOG: selected new timeline ID: 2
+  LOG: archive recovery complete
+  LOG: checkpoint starting: end-of-recovery immediate wait
+  LOG: checkpoint complete: wrote 6 buffers (0.0%)
+  LOG: database system is ready to accept connections
+  ```
+- **Recovered Records Verification:**
+  - Row 1: `1 | BASELINE_INITIALIZATION | clean` (RESTORED)
+  - Row 2: `2 | PRE_DISASTER_VALUABLE_TRANSACTION | clean` (RESTORED)
+  - Row 3: `DISASTER_CORRUPT_TRANSACTION` committed at `12:51:09.52` (EXCLUDED)
+
