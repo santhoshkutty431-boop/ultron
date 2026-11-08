@@ -187,6 +187,27 @@ def execute_ffmpeg_render_activity(payload: Dict[str, Any], db=None) -> Dict[str
             job.completed_at = utc_now()
 
         db.commit()
+
+        # Auto-create ApprovalRequest for Stage 6 review queue
+        try:
+            from backend.app.modules.approval.service import ApprovalService
+            approval_svc = ApprovalService(storage_driver=renderer.version_manager.storage)
+            approval_svc.create_approval_request(
+                db=db,
+                project_id=edl.project_id,
+                render_version_id=ver_record.id,
+                title=edl.title,
+                description=f"Generated highlight short from {edl.title}",
+                hashtags=["#Shorts", "#Viral", "#CreatorOS"],
+                language="ta-en",
+                category="ENTERTAINMENT",
+                destination_platforms=["YOUTUBE_SHORTS", "INSTAGRAM_REELS"],
+                publishing_mode="MANUAL_EXPORT",
+                actor_role="SYSTEM"
+            )
+        except Exception as e:
+            logger.warning(f"Could not auto-create approval request: {e}")
+
         return published
 
     except Exception as e:

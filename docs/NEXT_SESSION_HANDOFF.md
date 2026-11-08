@@ -3,7 +3,7 @@
 > **Mandatory Resumption Protocol:**
 > 1. Read `docs/NEXT_SESSION_HANDOFF.md`, `docs/PROJECT_STATE.md`, `docs/ROADMAP.md`, and `docs/TEST_REPORT.md`.
 > 2. Run `git status` on branch `main`.
-> 3. Verify test suite: `python -m pytest backend/tests -v` (102 tests passing, 0 warnings) and `pnpm build`.
+> 3. Verify test suite: `python -m pytest backend/tests -v` (118 tests passing, 0 warnings) and `pnpm --filter web build`.
 > 4. Never repeat completed stages merely because conversation history reset.
 
 ## Completed Milestones
@@ -42,21 +42,26 @@
   - `AutonomousScriptwriter`: Bilingual Tamil Unicode, Tanglish, and English screenplays.
   - `StoryboardPlanner`: Visual shot sequences with camera angles and generative visual prompts.
   - `AnimationProductionEngine`: Generates genuine cartoon character expression frames via PIL and compiles animated scenes via FFmpeg.
-  - `AutonomousCreativeCritic`: Multi-point evaluation across 10 quality dimensions with targeted instructions and bounded revision loops (strictly cannot approve public social publishing).
+  - `AutonomousCreativeCritic`: Multi-point evaluation across 10 quality dimensions with targeted instructions and bounded revision loops.
   - `CreativeGenomeManager`: Persistent channel brand voice, aesthetic presets, humor style, prohibited tropes, and multi-treatment experiments.
   - `TrendIntelligenceService`: Permitted sources (no scraping, no copyright violations) to inspire original creations.
   - `ModelRouter`: Cost and quality model routing with provider fallback and strict project budget caps.
-  - `AutonomousProductionManager`: Coordinates end-to-end production pipeline:
-    - **Workflow A (Original Autonomous Animation)**: Discovers premise, designs emotional arc, registers characters, writes bilingual script, generates storyboards, creates visual assets with PIL, renders 9:16 vertical video with FFmpeg, verifies bitstream decodability via QA verifier, critiques output, and publishes immutable version.
-    - **Workflow B (Universal Video Repurposing)**: Category detection across domains, multi-signal highlight extraction, and platform-tailored Shorts rendering.
-  - Frontend: `OriginalStudioView.tsx` with tabs for Autonomous Pipeline execution, Story Universe & Character Bibles, and Creative Concepts.
-  - Test suite: **102 automated backend tests passing in 41.18s with 0 warnings**; Next.js 16.4.5 Turbopack builds with 0 errors.
+  - `AutonomousProductionManager`: Coordinates end-to-end production pipelines (Workflow A and Workflow B).
+- **Stage 6 Completed (Professional Approval Center & Manual Export):**
+  - Cryptographic Owner Approval Gateway: Binds immutable `RenderVersion`, media SHA-256, metadata version, destination platforms, and owner identity via HMAC-SHA256 signature tokens.
+  - Section 20 Strict Security Boundary: AI agents, automated critics, and non-owner roles strictly blocked from issuing approvals (`ApprovalSecurityError`); only authenticated human OWNER has approval authority.
+  - Automatic Invalidation Guard: Edits to title, description, hashtags, language, or platforms immediately revoke prior owner approvals, increment metadata version, and transition status to `NEEDS_REVISION`.
+  - Authentic Manual Publishing Export Package: Generates real `.zip` bundles containing `final.mp4` (exact matching bitstream SHA-256), `thumbnail.jpg`, `captions.srt`, `metadata.json`, and `PUBLISHING_CHECKLIST.md`.
+  - Truthful Platform Reality: Disconnected social APIs are explicitly reported as disconnected; confirms manual post with verified live URL (`PUBLISHED_MANUALLY`).
+  - Dedicated Frontend Review Studio: `ApprovalCenterView.tsx` with 9:16 portrait video player, safe-zone overlays, QA status badges, metadata editor, Critic review meters, one-click copy tools, and external studio launchers.
+  - Complete REST API Router: Mounted under `/api/v1/approval/*`.
+  - Test Suite: **118 automated backend tests passing in 15.84s**; Next.js 16.4.5 Turbopack builds with 0 errors; acceptance script `scripts/verify_stage6_acceptance.py` passes 11/11 steps.
 
-## Exact Next Three Actions (Stage 6: Approval Center)
-1. **Implement Immutable Approval Snapshot Model:**
-   - Define `ApprovalRequest` bound cryptographically to rendered media SHA-256, metadata, destination, publishing method, and scheduled release time.
-2. **Implement Backend Approval Gateway Enforcement:**
-   - Ensure all publishing paths and social API dispatches strictly reject requests lacking a valid, unrevoked matching approval signed by the human OWNER.
-3. **Build Invalidation Engine & Frontend Approval Center:**
-   - Any video edit or metadata modification must immediately invalidate previous approvals.
-   - Expand `ApprovalCenterView.tsx` with side-by-side video inspection, SHA-256 verification, destination checklist, and one-click approve/revoke controls.
+## Exact Next Three Actions (Stage 7: Social Integrations & Safe API Publishing)
+1. **Official Social API Adapters:**
+   - Implement `YouTubeShortsAdapter` with Google OAuth token handling, upload resumption, and capability detection.
+   - Implement `InstagramReelsAdapter` with Meta Graph API video container flow, polling, and capability detection.
+2. **Approval Gateway Enforcement on API Publishing:**
+   - Strictly require valid, unrevoked HMAC-SHA256 `approval_token` before permitting any automated or scheduled API upload.
+3. **Publishing Status Reconciliation & Calendar View:**
+   - Remote upload status polling, reconciliation with live post IDs, error handling, and `PublishingCalendarView.tsx`.

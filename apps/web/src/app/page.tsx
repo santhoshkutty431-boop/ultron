@@ -10,6 +10,7 @@ import SettingsView from "@/components/SettingsView";
 import LongToShortsView from "@/components/LongToShortsView";
 import AssetLibraryView from "@/components/AssetLibraryView";
 import OriginalStudioView from "@/components/OriginalStudioView";
+import ApprovalCenterView from "@/components/ApprovalCenterView";
 import type { Project, SystemHealth } from "@creator-os/shared-types";
 import { ShieldCheck, Video, Scissors, Film, Clock, Sparkles } from "lucide-react";
 
@@ -18,6 +19,7 @@ export default function DashboardPage() {
   const [systemHealth, setSystemHealth] = useState<SystemHealth | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
   const [loadingProjects, setLoadingProjects] = useState(true);
+  const [pendingApprovalsCount, setPendingApprovalsCount] = useState<number>(0);
 
   const fetchHealth = async () => {
     try {
@@ -61,7 +63,7 @@ export default function DashboardPage() {
       <Sidebar
         currentScreen={currentScreen}
         onSelectScreen={setCurrentScreen}
-        pendingApprovalsCount={0}
+        pendingApprovalsCount={pendingApprovalsCount}
       />
 
       {/* Main Content Area */}
@@ -96,20 +98,12 @@ export default function DashboardPage() {
 
           {currentScreen === "settings" && <SettingsView />}
 
-          {/* Dedicated Dedicated Placeholders for Future Stages */}
+          {/* Stage 6: Professional Approval Center */}
           {currentScreen === "approval_center" && (
-            <div className="bg-surface-850 rounded-xl border border-surface-800 p-8 text-center max-w-xl mx-auto shadow-xl">
-              <ShieldCheck className="w-12 h-12 text-brand-500 mx-auto mb-3" />
-              <h3 className="text-base font-bold text-white">Approval Center</h3>
-              <p className="text-xs text-gray-400 mt-2 leading-relaxed">
-                Stage 6 Gate. Approvals bind cryptographically to the exact rendered video hash,
-                metadata package, and destination schedule. No automated upload can occur without explicit
-                unrevoked approval.
-              </p>
-              <div className="mt-4 p-3 bg-surface-900 rounded-lg text-xs text-gray-400 font-mono">
-                Queue Status: 0 Pending Approvals (Stage 6 In Progress)
-              </div>
-            </div>
+            <ApprovalCenterView
+              projects={projects}
+              onApprovalCountChange={setPendingApprovalsCount}
+            />
           )}
 
           {currentScreen === "long_to_shorts" && (

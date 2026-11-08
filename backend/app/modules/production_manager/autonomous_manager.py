@@ -326,6 +326,26 @@ class AutonomousProductionManager:
         script_review = self.critic.evaluate_script(script, iteration_number=1)
         render_review = self.critic.evaluate_render_qa(render_version.id, qa_report, iteration_number=1)
 
+        # Auto-create ApprovalRequest in AWAITING_REVIEW status for Stage 6 review queue
+        try:
+            from backend.app.modules.approval.service import ApprovalService
+            approval_svc = ApprovalService(storage_driver=self.version_manager.storage)
+            approval_svc.create_approval_request(
+                db=self.db,
+                project_id=project_id,
+                render_version_id=render_version.id,
+                title=concept.title,
+                description=concept.premise,
+                hashtags=["#Shorts", "#Animation", "#Tamil", "#CreatorOS"],
+                language="ta-en",
+                category="ANIMATION",
+                destination_platforms=["YOUTUBE_SHORTS", "INSTAGRAM_REELS"],
+                publishing_mode="MANUAL_EXPORT",
+                actor_role="SYSTEM"
+            )
+        except Exception as e:
+            logger.warning(f"Could not auto-create approval request: {e}")
+
         # 12. Finalize Job
         job.status = "COMPLETED"
         job.current_step = "COMPLETED"

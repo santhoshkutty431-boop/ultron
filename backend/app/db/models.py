@@ -101,6 +101,7 @@ class Project(Base):
     animation_assets = relationship("AnimationAsset", back_populates="project", cascade="all, delete-orphan")
     production_jobs = relationship("ProductionJob", back_populates="project", cascade="all, delete-orphan")
     cost_records = relationship("CostRecord", back_populates="project", cascade="all, delete-orphan")
+    approval_requests = relationship("ApprovalRequest", back_populates="project", cascade="all, delete-orphan")
 
 
 class ProjectSettings(Base):
@@ -454,6 +455,7 @@ class RenderVersion(Base):
     created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
 
     edl = relationship("EditDecisionList", back_populates="render_versions")
+    approval_requests = relationship("ApprovalRequest", back_populates="render_version", cascade="all, delete-orphan")
 
 
 class StoryUniverse(Base):
@@ -645,6 +647,8 @@ class CriticReview(Base):
     verdict = Column(String(50), default="APPROVED_FOR_REVIEW", nullable=False)
     iteration_number = Column(Integer, default=1, nullable=False)
 
+    approval_requests = relationship("ApprovalRequest", back_populates="critic_review")
+
     created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
 
 
@@ -739,3 +743,94 @@ class CostRecord(Base):
 
 
 
+
+
+class ApprovalRequest(Base):
+    """
+    Owner cryptographic approval gateway and review record.
+    Binds directly to an immutable RenderVersion, its bitstream SHA-256,
+    metadata version, target language, destination platforms, and owner identity.
+    """
+    __tablename__ = "approval_requests"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    project_id = Column(String(36), ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True)
+    render_version_id = Column(String(36), ForeignKey("render_versions.id", ondelete="CASCADE"), nullable=False, index=True)
+    edl_id = Column(String(36), ForeignKey("edit_decision_lists.id", ondelete="SET NULL"), nullable=True, index=True)
+    critic_review_id = Column(String(36), ForeignKey("critic_reviews.id", ondelete="SET NULL"), nullable=True, index=True)
+
+    media_sha256 = Column(String(64), nullable=False)
+    metadata_version = Column(Integer, default=1, nullable=False)
+
+    title = Column(String(255), nullable=False)
+    description = Column(Text, nullable=True)
+    hashtags = Column(JSON, nullable=True)  # List of strings e.g. ["#Shorts", "#TamilCinema"]
+    language = Column(String(20), default="ta-en", nullable=False)
+    category = Column(String(50), default="ENTERTAINMENT", nullable=False)
+    destination_platforms = Column(JSON, nullable=False)  # List e.g. ["YOUTUBE_SHORTS", "INSTAGRAM_REELS"]
+    social_account_id = Column(String(36), nullable=True)
+    publishing_mode = Column(String(50), default="MANUAL_EXPORT", nullable=False)  # MANUAL_EXPORT, SCHEDULED_API, DIRECT_API
+
+    status = Column(String(50), default="AWAITING_REVIEW", nullable=False, index=True)
+    # Statuses: DRAFT, AWAITING_REVIEW, NEEDS_REVISION, APPROVED, SCHEDULED, EXPORT_READY, PUBLISHED_MANUALLY, PUBLISHED_VIA_API, REJECTED, CANCELLED
+
+    scheduled_at = Column(DateTime(timezone=True), nullable=True)
+    scheduled_timezone = Column(String(50), default="Asia/Kolkata", nullable=False)
+
+    approved_by_user_id = Column(String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    approved_at = Column(DateTime(timezone=True), nullable=True)
+    approval_token = Column(String(128), nullable=True)
+
+    is_invalidated = Column(Boolean, default=False, nullable=False)
+    invalidation_reason = Column(Text, nullable=True)
+    rejection_feedback = Column(Text, nullable=True)
+
+    created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
+    updated_at = Column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)
+
+    project = relationship("Project", back_populates="approval_requests")
+    render_version = relationship("RenderVersion", back_populates="approval_requests")
+    edl = relationship("EditDecisionList")
+    critic_review = relationship("CriticReview", back_populates="approval_requests")
+    approved_by = relationship("User")
+    publishing_packages = relationship("PublishingPackage", back_populates="approval", cascade="all, delete-orphan")
+    audit_logs = relationship("ApprovalAuditLog", back_populates="approval", cascade="all, delete-orphan")
+
+
+class PublishingPackage(Base):
+    """
+    Authentic manual publishing export package containing final MP4, thumbnail,
+    subtitles, metadata manifest, and platform checklist.
+    """
+    __tablename__ = "publishing_packages"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    approval_id = Column(String(36), ForeignKey("approval_requests.id", ondelete="CASCADE"), nullable=False, index=True)
+    package_zip_path = Column(String(1024), nullable=False)
+    package_file_size = Column(BigInteger, nullable=False)
+    package_sha256 = Column(String(64), nullable=False)
+    manifest_json = Column(JSON, nullable=False)
+    video_path = Column(String(1024), nullable=False)
+    thumbnail_path = Column(String(1024), nullable=True)
+    subtitle_path = Column(String(1024), nullable=True)
+    manual_published_url = Column(String(1024), nullable=True)
+    manual_published_at = Column(DateTime(timezone=True), nullable=True)
+
+    created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+    approval = relationship("ApprovalRequest", back_populates="publishing_packages")
+
+
+class ApprovalAuditLog(Base):
+    """Immutable audit trail for all approval gateway actions."""
+    __tablename__ = "approval_audit_logs"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    approval_id = Column(String(36), ForeignKey("approval_requests.id", ondelete="CASCADE"), nullable=False, index=True)
+    action = Column(String(50), nullable=False)  # CREATED, METADATA_UPDATED, APPROVED, INVALIDATED, REJECTED, SCHEDULED, PACKAGE_EXPORTED, MANUALLY_PUBLISHED, REVOKED
+    actor_id = Column(String(36), nullable=True)
+    actor_role = Column(String(50), nullable=False)  # OWNER, AI_AGENT, SYSTEM, CRITIC
+    details_json = Column(JSON, nullable=True)
+    created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+    approval = relationship("ApprovalRequest", back_populates="audit_logs")

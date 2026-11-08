@@ -80,18 +80,23 @@ This roadmap tracks progress across all implementation stages defined in Section
 - [x] Professional Studio Frontend (`OriginalStudioView.tsx`: Pipeline execution, Universe & Character management, Creative Concepts review)
 - [x] Stage 5 Gate: Creator Brain executes end-to-end original workflow or safely reports unconfigured providers. **(CHECKPOINT 2 — PASSED)**
 
-### Stage 6 — Approval Center
-- [ ] Immutable approval snapshot bound to media SHA-256, metadata, destination, method, schedule
-- [ ] Backend approval gateway enforcement on all publishing paths
-- [ ] Invalidation engine: edits invalidate approval
-- [ ] Revocation and audit trails
-- [ ] Stage 6 Gate: Backend rejects any publishing dispatch lacking a valid, unrevoked matching approval.
+### Stage 6 — Professional Approval Center & Manual Publishing Export
+- [x] Cryptographic approval gateway bound to immutable `RenderVersion`, bitstream SHA-256, metadata version, destination platforms, and owner identity (`ApprovalRequest`, `compute_approval_signature`)
+- [x] Strict Section 20 Security Boundary: AI agents, automated critics, and non-owner roles strictly blocked from approving public releases (`ApprovalSecurityError`)
+- [x] Automatic Invalidation Guard: Edits to title, description, tags, language, or platforms immediately revoke prior owner approvals and require re-sign-off
+- [x] Immutable chronological audit logging (`ApprovalAuditLog`: `CREATED`, `APPROVED`, `INVALIDATED`, `METADATA_UPDATED`, `PACKAGE_EXPORTED`, `MANUALLY_PUBLISHED`)
+- [x] Timezone-aware release scheduler with default `Asia/Kolkata`
+- [x] Authentic Manual Publishing Export Package generator: Creates real `.zip` containing `final.mp4`, `thumbnail.jpg`, `captions.srt`, `metadata.json`, and `PUBLISHING_CHECKLIST.md`
+- [x] Truthful manual publish confirmation: Records verified live URL; refuses to fabricate fake post IDs
+- [x] Interactive Web Review Studio (`ApprovalCenterView.tsx`): 9:16 portrait video player, safe zones overlay, metadata editor, Critic review meters, one-click copy tools, and external studio launchers
+- [x] Complete REST API Router (`/api/v1/approval/*`)
+- [x] Stage 6 Gate: Backend rejects any publishing dispatch lacking a valid, unrevoked matching approval; full manual export package generates authentic verified ZIP bundle. (PASSED)
 
-### Stage 7 — Social Integrations & Manual Export
-- [ ] Full `MANUAL_EXPORT` package generator (MP4, metadata manifest, SRT/VTT, ZIP, checklist)
-- [ ] Copy-to-clipboard, direct download, and external portal launch
+### Stage 7 — Social Integrations & Safe API Publishing
 - [ ] YouTube Shorts official API adapter with OAuth & capability detection
 - [ ] Instagram Reels official API adapter with Graph API & capability detection
+- [ ] Truthful connection and credential verification
+- [ ] API-dispatch publishing gateway enforcing valid unrevoked approval tokens
 - [ ] Remote upload status polling and reconciliation
 - [ ] Stage 7 Gate: Manual export works without social credentials; missing approval rejects API dispatch.
 

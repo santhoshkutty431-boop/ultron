@@ -90,3 +90,56 @@ export interface SystemHealth {
     storage: { status: string; path?: string };
   };
 }
+
+
+export type ApprovalStatus =
+  | "DRAFT"
+  | "AWAITING_REVIEW"
+  | "NEEDS_REVISION"
+  | "APPROVED"
+  | "SCHEDULED"
+  | "EXPORT_READY"
+  | "PUBLISHED_MANUALLY"
+  | "PUBLISHED_VIA_API"
+  | "REJECTED"
+  | "CANCELLED";
+
+export interface ApprovalQueueItem {
+  id: string;
+  project_id: string;
+  project_name?: string;
+  render_version_id: string;
+  title: string;
+  description?: string;
+  hashtags?: string[];
+  language: string;
+  category: string;
+  destination_platforms: string[];
+  status: ApprovalStatus;
+  publishing_mode: string;
+  is_invalidated: boolean;
+  invalidation_reason?: string;
+  rejection_feedback?: string;
+  media_sha256: string;
+  metadata_version: number;
+  duration_seconds: number;
+  aspect_ratio: string;
+  critic_score?: number;
+  has_export_package: boolean;
+  scheduled_at?: string;
+  scheduled_timezone: string;
+  approved_at?: string;
+  approval_token?: string;
+  created_at: string;
+}
+
+export interface ApprovalCounts {
+  awaiting_review: number;
+  needs_revision: number;
+  approved: number;
+  scheduled: number;
+  export_ready: number;
+  published_manually: number;
+  rejected: number;
+  total: number;
+}

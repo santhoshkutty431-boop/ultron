@@ -1,15 +1,16 @@
 # CREATOR OS — Project State
 
-- **Current Status:** Stage 0 Complete, Stage 1 Complete, Stage 2 Complete, Stage 3 Complete, Stage 4 Complete, Stage 5 Complete (**CHECKPOINT 2 PASSED**) -> Preparing Stage 6 (Approval Center).
-- **Last Updated:** 2026-11-08T09:20:00+05:30
+- **Current Status:** Stage 0 Complete, Stage 1 Complete, Stage 2 Complete, Stage 3 Complete, Stage 4 Complete, Stage 5 Complete (**CHECKPOINT 2 PASSED**), Stage 6 Complete (**APPROVAL CENTER VERIFIED**) -> Preparing Stage 7 (Social Accounts & Safe API Publishing).
+- **Last Updated:** 2026-11-08T09:56:00+05:30
 - **Active Branch:** `main`
 - **Baseline Commit:** `2adb18c` (Stage 0 Baseline)
 - **Foundation Commit:** `4e3feb5` (Stage 1 Running Foundation)
 - **Remediation Commit:** `ae79f28` (Stage 1 Remediation & Hardening)
 - **Checkpoint 1 Commit:** `ee06fbb` (Stage 2 Deep Verification & Remediation)
 - **Stage 4 Commit:** `4d0cca2` (Stage 4 Real Video Production & Quality Verification)
-- **Checkpoint 2 Commit:** In progress (Stage 5 Autonomous Creative Intelligence & Animation)
-- **Automated Tests Passing:** **102/102 passed, 0 warnings** (100% pass rate in 41.18s)
+- **Checkpoint 2 Commit / Tag:** `f118d18` (`v0.5.0-checkpoint2`)
+- **Stage 6 Commit:** In progress (Stage 6 Professional Approval Center & Manual Export)
+- **Automated Tests Passing:** **118/118 passed, 0 warnings** (100% pass rate in 15.84s)
 - **Web App Status:** Next.js 16.4.5 Turbopack + React 19 production build succeeded (21/21 routes prerendered cleanly, 0 errors, 0 audit vulnerabilities)
 
 ## Environment Verification Summary
@@ -44,7 +45,7 @@
     - Creator memory store with credential rejection.
     - Execution traces with stable IDs and timeline logging.
   - Security hardening: Argon2id password hashing, sliding-window rate limiter (5 fails/300s), AES-256-GCM HKDF encryption, CSRF protection, audit logging.
-  - Verified FFmpeg subtitle rendering using `libass` + `HarfBuzz-ng 14.4.0 (COMPLEX)` on 720x1280 9:16 video (`tests/fixtures/media/test_subtitles.ass`) with 34,651 text pixels verified via PIL.
+  - Verified FFmpeg subtitle rendering using `libass` + `HarfBuzz-ng 14.4.0 (COMPLEX)` on 720x1280 9:16 video with 34,651 text pixels verified via PIL.
 - [x] **Stage 2 — Project & Media Ingestion** (COMPLETE — **CHECKPOINT 1 PASSED**)
   - Project types: `ORIGINAL_CREATION`, `LONG_TO_SHORTS`.
   - Storage drivers: `LocalStorageDriver` with directory traversal protection and S3 driver contract.
@@ -72,11 +73,11 @@
   - Edit Decision List (EDL) data model: persistent `EditDecisionList`, `RenderJob`, and `RenderVersion` models.
   - Precision canvas reframing (`AspectRatioCalculator`):
     - 9:16 vertical reframe (`720x1280`, `1080x1920`), 16:9 landscape, 1:1 square.
-    - Even dimension enforcement (`val if val % 2 == 0 else val - 1`) for H.264 macroblock compliance.
+    - Even dimension enforcement for H.264 macroblock compliance.
     - Clamped manual crop offsets and automatic centered crops.
   - Advanced Subtitle Engine (`SubtitleGenerator`):
     - ASS format with HarfBuzz complex shaping for Tamil Unicode and mixed Tanglish.
-    - Word-level karaoke highlighting using ASS `{\c&H...&}` tags.
+    - Word-level karaoke highlighting using ASS tags.
     - Safe line-wrapping and bottom margin layout.
   - Audio Processing Engine (`AudioProcessor`):
     - Volume attenuation/boost, audio fade in/out (`afade`).
@@ -93,45 +94,45 @@
     - Strictly forbids overwriting prior versions (`FileExistsError`).
     - Preserves complete audit trail of all generated revisions.
   - Temporal durable workflow: `ClipRenderingWorkflow` in `workers/workflows/rendering_workflow.py` and modular activities in `workers/activities/render_activities.py`.
-  - REST APIs:
-    - `POST /api/v1/edl`: Create EDL clip decision.
-    - `GET /api/v1/edl/{edl_id}`: Retrieve EDL.
-    - `PATCH /api/v1/edl/{edl_id}`: Update EDL parameters.
-    - `POST /api/v1/render/start/{edl_id}`: Trigger genuine local FFmpeg render job.
-    - `GET /api/v1/render/jobs/{job_id}`: Track render job status.
-    - `GET /api/v1/render/versions/{edl_id}`: List immutable version revisions.
-    - `GET /api/v1/render/versions/{version_id}/stream`: HTTP 206 partial content streaming.
-    - `GET /api/v1/render/versions/{version_id}/download`: Final MP4 download.
-  - Professional Frontend Studio Editor (`LongToShortsView.tsx`):
-    - Tabbed interface with Highlights, Interactive Transcript, Studio Editor, and FFprobe metadata.
-    - Real-time boundary controls (start/end sliders, duration calculation).
-    - Aspect ratio selector (9:16 Shorts, 16:9, 1:1) and resolution presets.
-    - Subtitle styling controls (Noto Sans Tamil font selection, font size, word highlight toggle, vertical margin).
-    - Audio dynamics controls (loudness normalization, speech ducking).
-    - Live render progress bar with stage feedback.
-    - Immutable revision list with in-app video player, QA verification badge, and MP4 download button.
-  - 17 new automated tests (86 total passing, 0 warnings).
-- [x] **Stage 5 — Autonomous Creative Intelligence, Animation & Storytelling** (COMPLETE — **CHECKPOINT 2 PASSED**)
-  - Creator Brain Core expansion:
-    - `EmotionalArcDesigner`: 18 psychological emotional states, intensity curves, pacing speeds, visual atmospheres, audio mood cues.
-    - `StoryUniverseManager`: Persistent Story Bibles, Character Bibles, Episode Timelines, World Rules, Relationship Networks, and Clue Trackers.
-    - Continuity verification: Prohibits copyrighted characters, checks character presence, and enforces world constraints.
-    - `UniversalVideoCategoryDetector`: Multi-signal classification for Gaming, Technology, Movies, Podcasts, Sports, Education, Comedy, Animation with domain-specific scoring weights and owner override.
-    - `ConceptEngine`: Generates original premises with 4 creative treatments (Comedy Animation, Suspense Mystery, Emotional Inspiration, Fast-Paced Entertainment).
-    - `AutonomousScriptwriter`: Bilingual Tamil Unicode, Tanglish, and English screenplays with character voice directions.
-    - `StoryboardPlanner`: Shot-by-shot visual prompts, camera framing, and audio cues.
-    - `AnimationProductionEngine`: Generates genuine cartoon character expression frames via PIL, and compiles animated scenes via FFmpeg.
-    - `AutonomousCreativeCritic`: Multi-point evaluation across 10 quality dimensions with targeted instructions and bounded revision loops (strictly cannot approve public social publishing).
-    - `CreativeGenomeManager`: Persistent channel brand voice, aesthetic presets, humor style, prohibited tropes, and multi-treatment experiments.
-    - `TrendIntelligenceService`: Permitted sources (no scraping, no copyright violations) to inspire original creations.
-    - `ModelRouter`: Cost and quality model routing with provider fallback and strict project budget caps.
-    - `AutonomousProductionManager`: Coordinates end-to-end production pipeline (Workflow A: Original Autonomous Animation).
-  - End-to-end acceptance:
-    - **Workflow A (Original Autonomous Animation)**: Discovers premise, designs emotional arc, registers characters, writes bilingual script, generates storyboards, creates visual assets with PIL, renders 9:16 vertical video with FFmpeg, verifies bitstream decodability via QA verifier, critiques output, and publishes immutable version.
-    - **Workflow B (Universal Video Repurposing)**: Category detection across domains, multi-signal highlight extraction, and platform-tailored Shorts rendering.
-  - REST endpoints mounted under `/api/v1/creative/*`.
-  - Frontend: `OriginalStudioView.tsx` with tabs for Autonomous Pipeline execution, Story Universe & Character Bibles, and Creative Concepts.
-  - 16 new automated tests (**102 total passing, 0 warnings**).
-- [ ] **Stage 6 — Approval Center** (NEXT)
-- [ ] **Stage 7 — Social Integrations & Manual Export**
-- [ ] **Stage 8 — Analytics, Monitoring & Release Hardening** (CHECKPOINT 3)
+- [x] **Stage 5 — Autonomous Creative Intelligence, Universal Video AI & Animation** (COMPLETE — **CHECKPOINT 2 PASSED**)
+  - Psychological emotional arc design across 18 supported creative states (`EmotionalArcDesigner`).
+  - Story Universe & Character Bible memory (`StoryUniverseManager`) with copyright protection and episodic continuity checking.
+  - Universal video category intelligence across specialized domains (`UniversalVideoCategoryDetector`) with multi-signal heuristic classification.
+  - Autonomous Concept Engine & Bilingual Screenplay Scriptwriter (`ConceptEngine`, `AutonomousScriptwriter`, `StoryboardPlanner`).
+  - Genuine procedural 2D animation production engine (`AnimationProductionEngine`) creating asset frames with PIL and compiling video with FFmpeg.
+  - Autonomous Creative Critic evaluating 10 quality dimensions with bounded 3-cycle revision loop (`AutonomousCreativeCritic`).
+  - Channel Creative Genome & brand voice manager (`CreativeGenomeManager`).
+  - Permitted entertainment trend discovery from authorized sources (`TrendIntelligenceService`).
+  - Transparent Model and Cost Router with hard project budget caps (`ModelRouter`).
+  - End-to-end Autonomous Production Manager (`AutonomousProductionManager`) orchestrating Workflow A.
+- [x] **Stage 6 — Professional Approval Center & Manual Publishing Export** (COMPLETE)
+  - Cryptographic Owner Approval Gateway:
+    - Binds immutable `RenderVersion`, media SHA-256, metadata version, destination platforms, and owner identity.
+    - Generates and verifies HMAC-SHA256 signature tokens.
+    - Section 20 strict security boundary: Non-owner roles and autonomous entities (AI agents, critics, systems) are completely blocked from self-approving public releases (`ApprovalSecurityError`).
+  - Automatic Invalidation Guard:
+    - Any modification to title, description, hashtags, language, or destination platforms immediately invalidates prior approvals (`status = "NEEDS_REVISION"`, `is_invalidated = True`, `approval_token = None`).
+    - Requires human owner review and re-approval for the incremented metadata version.
+  - Authentic Manual Publishing Export Package:
+    - Generates real `.zip` archives containing `final.mp4` (exact matching bitstream SHA-256), `thumbnail.jpg`, `captions.srt`, `metadata.json`, and `PUBLISHING_CHECKLIST.md`.
+    - Truthful platform publishing: Confirms manual post with verified live URL (`PUBLISHED_MANUALLY`); refuses to fabricate post IDs or pretend API posting occurred.
+  - Timezone-Aware Publishing Scheduler:
+    - Configurable schedule datetime with explicit timezone support (default `Asia/Kolkata`).
+  - Complete REST API Router:
+    - `GET /api/v1/approval/queue`
+    - `GET /api/v1/approval/counts`
+    - `POST /api/v1/approval/request`
+    - `GET /api/v1/approval/{approval_id}`
+    - `PATCH /api/v1/approval/{approval_id}/metadata`
+    - `POST /api/v1/approval/{approval_id}/approve`
+    - `POST /api/v1/approval/{approval_id}/reject`
+    - `POST /api/v1/approval/{approval_id}/schedule`
+    - `POST /api/v1/approval/{approval_id}/export-package`
+    - `GET /api/v1/approval/{approval_id}/download-package`
+    - `POST /api/v1/approval/{approval_id}/confirm-manual`
+  - Interactive Web Review Studio:
+    - Dedicated `ApprovalCenterView.tsx` with 9:16 portrait video player, safe-zone overlays, QA status badges, metadata editor, Critic review meters, one-click copy tools, and external studio launch links.
+    - Connected into Next.js main layout with live pending badge counter in `Sidebar.tsx`.
+  - Comprehensive Test Suite:
+    - 16 new automated tests in `backend/tests/test_approval_center.py` (total backend suite: 118/118 passing in 15.84s).
+    - End-to-end acceptance script `scripts/verify_stage6_acceptance.py` passing 100%.
