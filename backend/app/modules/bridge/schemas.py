@@ -234,3 +234,46 @@ class BridgeDocumentResponse(BaseModel):
     relative_path: str
     size_bytes: int
     content: str
+
+
+# --- Approval & Dependency Schemas ---
+
+class BridgeApprovalRequestCreate(BaseModel):
+    task_id: Optional[str] = None
+    operation_type: str = Field(..., min_length=3, max_length=100)
+    summary: str = Field(..., min_length=5, max_length=255)
+    justification: str = Field(..., min_length=10)
+    payload: Optional[Dict[str, Any]] = None
+
+
+class BridgeApprovalRequestResponse(BaseModel):
+    request_id: str
+    task_id: Optional[str] = None
+    operation_type: str
+    summary: str
+    status: str
+    created_by_client_id: str
+    requires_hmac_signature: bool = True
+    created_at: datetime
+
+
+class BridgeDependencyCreateRequest(BaseModel):
+    depends_on_task_id: str
+
+
+class BridgePaginatedTaskListResponse(BaseModel):
+    items: List[BridgeTaskResponse]
+    total: int
+    limit: int
+    offset: int
+
+
+class BridgeErrorDetail(BaseModel):
+    code: str
+    message: str
+    details: Optional[Dict[str, Any]] = None
+
+
+class BridgeErrorResponse(BaseModel):
+    error: BridgeErrorDetail
+

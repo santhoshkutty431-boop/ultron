@@ -93,3 +93,9 @@ class AccessDeniedError(BridgeError):
 class OwnerApprovalRequiredError(BridgeError):
     """Raised when an operation strictly requires Section 20 cryptographic Owner approval."""
     pass
+
+
+class RateLimitBackendUnavailableError(BridgeError):
+    """Raised when the shared rate-limiter backend is unavailable in production (fail-closed)."""
+    pass
+

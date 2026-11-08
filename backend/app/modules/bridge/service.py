@@ -18,7 +18,9 @@ import json
 import os
 import subprocess
 import time
+import uuid
 from datetime import datetime, timedelta, timezone
+
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -61,7 +63,9 @@ from backend.app.modules.bridge.exceptions import (
 )
 from backend.app.modules.bridge.rate_limiter import bridge_rate_limiter
 from backend.app.modules.bridge.schemas import (
+    BridgeApprovalRequestCreate,
     BridgeBlockerReportRequest,
+
     BridgeClientCreateRequest,
     BridgeClientRole,
     BridgeEvidenceSubmissionRequest,
@@ -373,6 +377,20 @@ class CreatorBridgeService:
         except Exception:
             pass
 
+        # Parse test inventory dynamically
+        total_tests = 1063
+        inv_path = ROOT_DIR / "docs" / "TEST_INVENTORY_AUDIT.md"
+        if inv_path.exists():
+            try:
+                import re
+                inv_text = inv_path.read_text(encoding="utf-8")
+                m = re.search(r"Total Unique Node IDs:\s*\*?(\d+)\*?", inv_text)
+                if m:
+                    total_tests = int(m.group(1))
+            except Exception:
+                pass
+
+
         # 2. Query task counts
         active_tasks = (
             self.db.query(BridgeTask)
@@ -406,8 +424,9 @@ class CreatorBridgeService:
             "git_head": git_head,
             "active_branch": branch_name,
             "working_tree_clean": working_tree_clean,
-            "total_tests": 1044,
+            "total_tests": total_tests,
             "active_tasks_count": active_tasks,
+
             "pending_approvals_count": pending_approvals,
             "providers_status": providers,
             "database_engine": dialect,
@@ -471,10 +490,14 @@ class CreatorBridgeService:
         Creates a new task in the Creator OS project backlog.
         Enforces idempotency keys and payload hash validation.
         """
-        if client.client_role == BridgeClientRole.IMPLEMENTER.value:
-            self.check_permission(client, token, "bridge:tasks:propose")
-        else:
-            self.check_permission(client, token, "bridge:tasks:propose")
+        # Check permissions: allow either bridge:tasks:create or bridge:tasks:propose
+        token_scopes = token.scopes or []
+        if client.client_role != BridgeClientRole.OWNER.value and "bridge:*" not in token_scopes:
+            if "bridge:tasks:create" not in token_scopes and "bridge:tasks:propose" not in token_scopes:
+                raise PermissionDeniedError(
+                    f"Client '{client.client_name}' lacks required scope 'bridge:tasks:propose' or 'bridge:tasks:create'."
+                )
+
 
         # Project ownership validation if project_id is given
         if req.project_id:
@@ -633,6 +656,8 @@ class CreatorBridgeService:
         self,
         client: BridgeClient,
         status: Optional[str] = None,
+        priority: Optional[str] = None,
+        project_id: Optional[str] = None,
         assigned_to_client_id: Optional[str] = None,
         limit: int = 50,
         offset: int = 0,
@@ -641,12 +666,17 @@ class CreatorBridgeService:
         q = self.db.query(BridgeTask)
         if status:
             q = q.filter(BridgeTask.status == status)
+        if priority:
+            q = q.filter(BridgeTask.priority == priority)
+        if project_id:
+            q = q.filter(BridgeTask.project_id == project_id)
         if assigned_to_client_id:
             q = q.filter(BridgeTask.assigned_to_client_id == assigned_to_client_id)
 
         total_count = q.count()
         tasks = q.order_by(desc(BridgeTask.created_at)).offset(offset).limit(limit).all()
         return tasks, total_count
+
 
     def get_task(self, client: BridgeClient, task_id_or_number: str) -> BridgeTask:
         """Retrieves task by UUID or task_number (e.g. TASK-0001)."""
@@ -917,6 +947,19 @@ class CreatorBridgeService:
             },
         )
 
+        self.log_audit(
+            client_id=client.id,
+            client_role=client.client_role,
+            action="EVIDENCE_SUBMITTED",
+            resource_type="BRIDGE_TASK",
+            resource_id=task.id,
+            details={
+                "commit_hash": req.commit_hash,
+                "tests_passed": req.tests_passed,
+                "verification_status": req.verification_status,
+            },
+        )
+
         return evidence
 
     def submit_review(
@@ -975,6 +1018,58 @@ class CreatorBridgeService:
         )
 
         return review
+
+    def create_approval_request(
+        self,
+        client: BridgeClient,
+        token: BridgeClientToken,
+        req: BridgeApprovalRequestCreate,
+    ) -> Dict[str, Any]:
+        """
+        Submits a proposal for a sensitive operation that strictly requires
+        the human Owner's cryptographic HMAC-SHA256 signature before execution.
+        """
+        request_id = str(uuid.uuid4())
+        task_id = req.task_id
+
+        if task_id:
+            task = self.get_task(client, task_id)
+            self._record_task_event(
+                task_id=task.id,
+                actor_client_id=client.id,
+                event_type="APPROVAL_REQUESTED",
+                details={
+                    "request_id": request_id,
+                    "operation_type": req.operation_type,
+                    "summary": req.summary,
+                },
+            )
+
+        self.log_audit(
+            client_id=client.id,
+            client_role=client.client_role,
+            action="SENSITIVE_APPROVAL_REQUESTED",
+            resource_type="APPROVAL_REQUEST",
+            resource_id=request_id,
+            details={
+                "task_id": task_id,
+                "operation_type": req.operation_type,
+                "summary": req.summary,
+                "justification": req.justification,
+            },
+        )
+
+        return {
+            "request_id": request_id,
+            "task_id": task_id,
+            "operation_type": req.operation_type,
+            "summary": req.summary,
+            "status": "PENDING_OWNER_HMAC_SIGNATURE",
+            "created_by_client_id": client.id,
+            "requires_hmac_signature": True,
+            "created_at": utc_now(),
+        }
+
 
     # =========================================================================
     # 5. AUDIT LOGGING & TASK EVENTS (IMMUTABLE)

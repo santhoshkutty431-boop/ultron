@@ -5,11 +5,13 @@ Supports:
   2. Thread-Safe In-Memory Sliding-Window Fallback (for offline/standalone testing)
 """
 
+import os
 import time
 from threading import Lock
 from typing import Dict, List, Optional, Tuple
 from backend.app.core.config import settings
 from backend.app.core.logging import get_logger
+from backend.app.modules.bridge.exceptions import RateLimitBackendUnavailableError
 
 logger = get_logger("creator_os.bridge.rate_limiter")
 
@@ -17,13 +19,29 @@ logger = get_logger("creator_os.bridge.rate_limiter")
 class BridgeRateLimiter:
     """
     Pluggable sliding-window rate limiter supporting Redis and thread-safe memory backends.
+    Supports fail-closed production mode when shared Redis is unavailable.
     """
 
-    def __init__(self, redis_url: Optional[str] = None):
+    def __init__(
+        self,
+        redis_url: Optional[str] = None,
+        fail_closed: Optional[bool] = None,
+        safe_maintenance_mode: Optional[bool] = None,
+    ):
         self.redis_url = redis_url or settings.REDIS_URL
         self._redis_client = None
         self._memory_lock = Lock()
         self._memory_buckets: Dict[str, List[float]] = {}
+        self.fail_closed = (
+            fail_closed
+            if fail_closed is not None
+            else os.getenv("BRIDGE_RATE_LIMITER_FAIL_CLOSED", "false").lower() in ("1", "true")
+        )
+        self.safe_maintenance_mode = (
+            safe_maintenance_mode
+            if safe_maintenance_mode is not None
+            else os.getenv("BRIDGE_SAFE_MAINTENANCE_MODE", "false").lower() in ("1", "true")
+        )
         self._init_backend()
 
     def _init_backend(self):
@@ -55,6 +73,16 @@ class BridgeRateLimiter:
         Returns:
             (allowed: bool, retry_after_seconds: int)
         """
+        # Production fail-closed check
+        is_fail_closed = self.fail_closed or os.getenv("BRIDGE_RATE_LIMITER_FAIL_CLOSED", "false").lower() in ("1", "true")
+        is_maintenance = self.safe_maintenance_mode or os.getenv("BRIDGE_SAFE_MAINTENANCE_MODE", "false").lower() in ("1", "true")
+
+        if is_fail_closed and not is_maintenance and not self.is_redis_active:
+            raise RateLimitBackendUnavailableError(
+                "Shared rate-limiter backend (Redis) is unavailable in production fail-closed mode. "
+                "Connection refused. Activate safe maintenance mode to bypass."
+            )
+
         now = time.time()
         window_start = now - window_seconds
 
@@ -84,8 +112,14 @@ class BridgeRateLimiter:
 
                 return True, 0
             except Exception as e:
+                if is_fail_closed and not is_maintenance:
+                    logger.error(f"Redis rate limit check failed in fail-closed mode: {e}")
+                    raise RateLimitBackendUnavailableError(
+                        f"Rate-limiter Redis backend error in fail-closed mode: {e}"
+                    )
                 logger.warning(f"Redis rate limit check failed ({e}); falling back to in-memory check.")
                 # Fall through to memory fallback on temporary Redis communication fault
+
 
         # 2. Thread-Safe In-Memory Fallback
         with self._memory_lock:

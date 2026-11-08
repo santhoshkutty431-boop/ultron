@@ -1,0 +1,21 @@
+{
+  "mcpServers": {
+    "creator-os-bridge-stdio": {
+      "command": "python",
+      "args": [
+        "-m",
+        "backend.app.modules.bridge.mcp_adapter"
+      ],
+      "env": {
+        "CREATOR_BRIDGE_TOKEN": "${env:CREATOR_BRIDGE_TOKEN}",
+        "PYTHONPATH": "."
+      }
+    },
+    "creator-os-bridge-http": {
+      "url": "http://127.0.0.1:8000/mcp",
+      "headers": {
+        "Authorization": "Bearer ${env:CREATOR_BRIDGE_TOKEN}"
+      }
+    }
+  }
+}

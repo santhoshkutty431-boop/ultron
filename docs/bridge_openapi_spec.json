@@ -1,0 +1,6277 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Creator OS \u2014 Three-Way Intelligence Bridge API",
+    "version": "1.0.0",
+    "description": "Central communication, transactional memory, and task orchestration bridge connecting ChatGPT (Strategic Reviewer), Antigravity (Implementation Agent), and Creator OS (System of Record). Enforces client-scoped RBAC, rate-limiting, idempotency via SHA-256 payload verification, and immutable audit logs. NOTE: This is a general OpenAPI 3.1 specification for client integration, not a certified Custom GPT Actions deployment.",
+    "contact": {
+      "name": "Creator OS Engineering",
+      "url": "https://github.com/creator-os/creator"
+    }
+  },
+  "paths": {
+    "/api/v1/bridge/me": {
+      "get": {
+        "tags": [
+          "Creator Bridge"
+        ],
+        "summary": "Get Current Bridge Client Identity",
+        "description": "Returns the authenticated Bridge Client profile, role, rate limit, and token metadata.",
+        "operationId": "get_current_client_identity_api_v1_bridge_me_get",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Get Current Client Identity Api V1 Bridge Me Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/bridge/status": {
+      "get": {
+        "tags": [
+          "Creator Bridge"
+        ],
+        "summary": "Get Project Real-Time Status",
+        "description": "Retrieves real-time project health, Git HEAD, test inventory, and provider configuration.",
+        "operationId": "get_project_status_api_v1_bridge_status_get",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BridgeProjectStatusResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/bridge/checkpoints": {
+      "get": {
+        "tags": [
+          "Creator Bridge"
+        ],
+        "summary": "List Release Checkpoints",
+        "description": "Retrieves verified release candidate checkpoints, Git commit baselines, and verification tags.",
+        "operationId": "list_release_checkpoints_api_v1_bridge_checkpoints_get",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BridgeCheckpointResponse"
+                  },
+                  "title": "Response List Release Checkpoints Api V1 Bridge Checkpoints Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/bridge/docs": {
+      "get": {
+        "tags": [
+          "Creator Bridge"
+        ],
+        "summary": "List Whitelisted Project Documentation",
+        "description": "Returns the safe registry of accessible architecture, specification, and ADR documents.",
+        "operationId": "list_documentation_api_v1_bridge_docs_get",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "title": "Response List Documentation Api V1 Bridge Docs Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/bridge/docs/{document_name}": {
+      "get": {
+        "tags": [
+          "Creator Bridge"
+        ],
+        "summary": "Read Whitelisted Document",
+        "description": "Safely reads the contents of an approved documentation file. Path traversal strictly prohibited.",
+        "operationId": "read_documentation_api_v1_bridge_docs__document_name__get",
+        "parameters": [
+          {
+            "name": "document_name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Document Name"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BridgeDocumentResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/bridge/tasks": {
+      "get": {
+        "tags": [
+          "Creator Bridge"
+        ],
+        "summary": "List Bridge Tasks",
+        "description": "Retrieves paginated tasks matching optional status, priority, and client criteria.",
+        "operationId": "list_tasks_api_v1_bridge_tasks_get",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "priority",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Priority"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "assigned_to_client_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Assigned To Client Id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BridgePaginatedTaskListResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Creator Bridge"
+        ],
+        "summary": "Create / Propose Task",
+        "description": "Creates an implementation task or strategic proposal.\nGuarantees idempotency via SHA-256 payload hash verification.",
+        "operationId": "create_task_api_v1_bridge_tasks_post",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BridgeTaskCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BridgeTaskResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/bridge/tasks/{task_id}": {
+      "get": {
+        "tags": [
+          "Creator Bridge"
+        ],
+        "summary": "Get Task Details",
+        "description": "Retrieves full task details including dependencies, events, evidence, and reviews.",
+        "operationId": "get_task_details_api_v1_bridge_tasks__task_id__get",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Task Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Get Task Details Api V1 Bridge Tasks  Task Id  Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/bridge/tasks/{task_id}/claim": {
+      "post": {
+        "tags": [
+          "Creator Bridge"
+        ],
+        "summary": "Claim Task",
+        "description": "Allows an authorized implementer (Antigravity) to claim an ASSIGNED task.",
+        "operationId": "claim_task_api_v1_bridge_tasks__task_id__claim_post",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Task Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BridgeTaskClaimRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BridgeTaskClaimResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/bridge/tasks/{task_id}/heartbeat": {
+      "post": {
+        "tags": [
+          "Creator Bridge"
+        ],
+        "summary": "Renew Task Lease",
+        "description": "Extends the worker lease on an actively claimed task.",
+        "operationId": "heartbeat_task_api_v1_bridge_tasks__task_id__heartbeat_post",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Task Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BridgeTaskHeartbeatRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Heartbeat Task Api V1 Bridge Tasks  Task Id  Heartbeat Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/bridge/tasks/{task_id}/transition": {
+      "post": {
+        "tags": [
+          "Creator Bridge"
+        ],
+        "summary": "Transition Task Status",
+        "description": "Executes a deterministic state machine transition with OCC validation.",
+        "operationId": "transition_task_api_v1_bridge_tasks__task_id__transition_post",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Task Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BridgeTaskTransitionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BridgeTaskResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/bridge/tasks/{task_id}/dependencies": {
+      "post": {
+        "tags": [
+          "Creator Bridge"
+        ],
+        "summary": "Add DAG Task Dependency",
+        "description": "Adds a DAG dependency; strictly rejects cycles via DFS ancestor detection.",
+        "operationId": "add_task_dependency_api_v1_bridge_tasks__task_id__dependencies_post",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Task Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BridgeDependencyCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Add Task Dependency Api V1 Bridge Tasks  Task Id  Dependencies Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/bridge/tasks/{task_id}/evidence": {
+      "post": {
+        "tags": [
+          "Creator Bridge"
+        ],
+        "summary": "Submit Task Evidence",
+        "description": "Submits real Git commit, test results, and file diffs upon completing a task.",
+        "operationId": "submit_evidence_api_v1_bridge_tasks__task_id__evidence_post",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Task Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BridgeEvidenceSubmissionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BridgeEvidenceResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/bridge/tasks/{task_id}/blocker": {
+      "post": {
+        "tags": [
+          "Creator Bridge"
+        ],
+        "summary": "Report Task Blocker",
+        "description": "Transitions a task to BLOCKED with structured error traces and diagnostic details.",
+        "operationId": "report_blocker_api_v1_bridge_tasks__task_id__blocker_post",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Task Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BridgeBlockerReportRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BridgeTaskResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/bridge/tasks/{task_id}/review": {
+      "post": {
+        "tags": [
+          "Creator Bridge"
+        ],
+        "summary": "Submit Strategic AI Review",
+        "description": "Submits independent strategic review critique (ChatGPT or Owner).\nCRITICAL: Strategic reviews NEVER substitute for Section 20 Owner HMAC sign-off.",
+        "operationId": "submit_review_api_v1_bridge_tasks__task_id__review_post",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Task Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BridgeReviewSubmissionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BridgeReviewResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/bridge/approval-requests": {
+      "post": {
+        "tags": [
+          "Creator Bridge"
+        ],
+        "summary": "Propose Sensitive Operation",
+        "description": "Submits a proposal for a sensitive operation (code release, deployment, config change)\nthat requires human Owner cryptographic HMAC-SHA256 signature before execution.",
+        "operationId": "create_approval_request_api_v1_bridge_approval_requests_post",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BridgeApprovalRequestCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BridgeApprovalRequestResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/bridge/admin/clients": {
+      "post": {
+        "tags": [
+          "Creator Bridge"
+        ],
+        "summary": "Register Bridge Client (Owner Only)",
+        "description": "Registers a new Bridge Client (Owner authorization strictly required).",
+        "operationId": "admin_register_client_api_v1_bridge_admin_clients_post",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BridgeClientCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BridgeClientResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/bridge/admin/tokens": {
+      "post": {
+        "tags": [
+          "Creator Bridge"
+        ],
+        "summary": "Generate Client Token (Owner Only)",
+        "description": "Issues a cryptographically secure token for an active Bridge Client.",
+        "operationId": "admin_create_client_token_api_v1_bridge_admin_tokens_post",
+        "parameters": [
+          {
+            "name": "client_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Target Bridge Client UUID",
+              "title": "Client Id"
+            },
+            "description": "Target Bridge Client UUID"
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BridgeTokenCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BridgeTokenResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/bridge/admin/tokens/{token_id}/revoke": {
+      "post": {
+        "tags": [
+          "Creator Bridge"
+        ],
+        "summary": "Revoke Client Token (Owner Only)",
+        "description": "Immediately revokes an active Bridge Client token.",
+        "operationId": "admin_revoke_token_api_v1_bridge_admin_tokens__token_id__revoke_post",
+        "parameters": [
+          {
+            "name": "token_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Token Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Admin Revoke Token Api V1 Bridge Admin Tokens  Token Id  Revoke Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AddCharacterRequest": {
+        "properties": {
+          "universe_id": {
+            "type": "string",
+            "title": "Universe Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "archetype": {
+            "type": "string",
+            "title": "Archetype"
+          },
+          "species_or_type": {
+            "type": "string",
+            "title": "Species Or Type",
+            "default": "HUMAN"
+          },
+          "appearance_description": {
+            "type": "string",
+            "title": "Appearance Description"
+          },
+          "clothing_and_accessories": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clothing And Accessories"
+          },
+          "personality_traits": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Personality Traits"
+          },
+          "voice_profile": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Voice Profile"
+          },
+          "movement_style": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Movement Style"
+          },
+          "visual_seed": {
+            "type": "integer",
+            "title": "Visual Seed",
+            "default": 42
+          }
+        },
+        "type": "object",
+        "required": [
+          "universe_id",
+          "name",
+          "archetype",
+          "appearance_description"
+        ],
+        "title": "AddCharacterRequest"
+      },
+      "ApprovalCountsResponse": {
+        "properties": {
+          "awaiting_review": {
+            "type": "integer",
+            "title": "Awaiting Review"
+          },
+          "needs_revision": {
+            "type": "integer",
+            "title": "Needs Revision"
+          },
+          "approved": {
+            "type": "integer",
+            "title": "Approved"
+          },
+          "scheduled": {
+            "type": "integer",
+            "title": "Scheduled"
+          },
+          "export_ready": {
+            "type": "integer",
+            "title": "Export Ready"
+          },
+          "published_manually": {
+            "type": "integer",
+            "title": "Published Manually"
+          },
+          "rejected": {
+            "type": "integer",
+            "title": "Rejected"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "awaiting_review",
+          "needs_revision",
+          "approved",
+          "scheduled",
+          "export_ready",
+          "published_manually",
+          "rejected",
+          "total"
+        ],
+        "title": "ApprovalCountsResponse"
+      },
+      "ApprovalQueueItemResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "project_id": {
+            "type": "string",
+            "title": "Project Id"
+          },
+          "project_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Name"
+          },
+          "render_version_id": {
+            "type": "string",
+            "title": "Render Version Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "hashtags": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hashtags"
+          },
+          "language": {
+            "type": "string",
+            "title": "Language"
+          },
+          "category": {
+            "type": "string",
+            "title": "Category"
+          },
+          "destination_platforms": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Destination Platforms"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "publishing_mode": {
+            "type": "string",
+            "title": "Publishing Mode"
+          },
+          "visibility": {
+            "type": "string",
+            "title": "Visibility",
+            "default": "PUBLIC"
+          },
+          "publication_verification_status": {
+            "type": "string",
+            "title": "Publication Verification Status",
+            "default": "NONE"
+          },
+          "is_invalidated": {
+            "type": "boolean",
+            "title": "Is Invalidated"
+          },
+          "invalidation_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invalidation Reason"
+          },
+          "rejection_feedback": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rejection Feedback"
+          },
+          "media_sha256": {
+            "type": "string",
+            "title": "Media Sha256"
+          },
+          "metadata_version": {
+            "type": "integer",
+            "title": "Metadata Version"
+          },
+          "duration_seconds": {
+            "type": "number",
+            "title": "Duration Seconds"
+          },
+          "aspect_ratio": {
+            "type": "string",
+            "title": "Aspect Ratio"
+          },
+          "critic_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Critic Score"
+          },
+          "has_export_package": {
+            "type": "boolean",
+            "title": "Has Export Package"
+          },
+          "scheduled_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scheduled At"
+          },
+          "scheduled_timezone": {
+            "type": "string",
+            "title": "Scheduled Timezone"
+          },
+          "approved_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved At"
+          },
+          "approval_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approval Token"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "project_id",
+          "project_name",
+          "render_version_id",
+          "title",
+          "description",
+          "hashtags",
+          "language",
+          "category",
+          "destination_platforms",
+          "status",
+          "publishing_mode",
+          "is_invalidated",
+          "invalidation_reason",
+          "rejection_feedback",
+          "media_sha256",
+          "metadata_version",
+          "duration_seconds",
+          "aspect_ratio",
+          "critic_score",
+          "has_export_package",
+          "scheduled_at",
+          "scheduled_timezone",
+          "approved_at",
+          "approval_token",
+          "created_at"
+        ],
+        "title": "ApprovalQueueItemResponse"
+      },
+      "Body_upload_chunk_api_v1_media_upload_chunk_post": {
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "title": "Session Id"
+          },
+          "chunk_index": {
+            "type": "integer",
+            "title": "Chunk Index"
+          },
+          "offset_bytes": {
+            "type": "integer",
+            "title": "Offset Bytes"
+          },
+          "chunk_sha256": {
+            "type": "string",
+            "title": "Chunk Sha256"
+          },
+          "chunk_file": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "Chunk File"
+          }
+        },
+        "type": "object",
+        "required": [
+          "session_id",
+          "chunk_index",
+          "offset_bytes",
+          "chunk_sha256",
+          "chunk_file"
+        ],
+        "title": "Body_upload_chunk_api_v1_media_upload_chunk_post"
+      },
+      "BridgeApprovalRequestCreate": {
+        "properties": {
+          "task_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Task Id"
+          },
+          "operation_type": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 3,
+            "title": "Operation Type"
+          },
+          "summary": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 5,
+            "title": "Summary"
+          },
+          "justification": {
+            "type": "string",
+            "minLength": 10,
+            "title": "Justification"
+          },
+          "payload": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payload"
+          }
+        },
+        "type": "object",
+        "required": [
+          "operation_type",
+          "summary",
+          "justification"
+        ],
+        "title": "BridgeApprovalRequestCreate"
+      },
+      "BridgeApprovalRequestResponse": {
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "title": "Request Id"
+          },
+          "task_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Task Id"
+          },
+          "operation_type": {
+            "type": "string",
+            "title": "Operation Type"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "created_by_client_id": {
+            "type": "string",
+            "title": "Created By Client Id"
+          },
+          "requires_hmac_signature": {
+            "type": "boolean",
+            "title": "Requires Hmac Signature",
+            "default": true
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "request_id",
+          "operation_type",
+          "summary",
+          "status",
+          "created_by_client_id",
+          "created_at"
+        ],
+        "title": "BridgeApprovalRequestResponse"
+      },
+      "BridgeBlockerReportRequest": {
+        "properties": {
+          "blocker_reason": {
+            "type": "string",
+            "minLength": 10,
+            "title": "Blocker Reason"
+          },
+          "error_trace": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Trace"
+          },
+          "environment_diagnostics": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Environment Diagnostics"
+          }
+        },
+        "type": "object",
+        "required": [
+          "blocker_reason"
+        ],
+        "title": "BridgeBlockerReportRequest"
+      },
+      "BridgeCheckpointResponse": {
+        "properties": {
+          "tag": {
+            "type": "string",
+            "title": "Tag"
+          },
+          "commit_hash": {
+            "type": "string",
+            "title": "Commit Hash"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "verified": {
+            "type": "boolean",
+            "title": "Verified"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tag",
+          "commit_hash",
+          "description",
+          "verified"
+        ],
+        "title": "BridgeCheckpointResponse"
+      },
+      "BridgeClientCreateRequest": {
+        "properties": {
+          "client_name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 3,
+            "title": "Client Name"
+          },
+          "client_role": {
+            "$ref": "#/components/schemas/BridgeClientRole"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "rate_limit_per_minute": {
+            "type": "integer",
+            "maximum": 1000.0,
+            "minimum": 1.0,
+            "title": "Rate Limit Per Minute",
+            "default": 60
+          }
+        },
+        "type": "object",
+        "required": [
+          "client_name",
+          "client_role"
+        ],
+        "title": "BridgeClientCreateRequest"
+      },
+      "BridgeClientResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "client_name": {
+            "type": "string",
+            "title": "Client Name"
+          },
+          "client_role": {
+            "type": "string",
+            "title": "Client Role"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "is_active": {
+            "type": "boolean",
+            "title": "Is Active"
+          },
+          "rate_limit_per_minute": {
+            "type": "integer",
+            "title": "Rate Limit Per Minute"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "client_name",
+          "client_role",
+          "is_active",
+          "rate_limit_per_minute",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "BridgeClientResponse"
+      },
+      "BridgeClientRole": {
+        "type": "string",
+        "enum": [
+          "STRATEGIC_REVIEWER",
+          "IMPLEMENTER",
+          "OWNER"
+        ],
+        "title": "BridgeClientRole"
+      },
+      "BridgeDependencyCreateRequest": {
+        "properties": {
+          "depends_on_task_id": {
+            "type": "string",
+            "title": "Depends On Task Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "depends_on_task_id"
+        ],
+        "title": "BridgeDependencyCreateRequest"
+      },
+      "BridgeDocumentResponse": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "relative_path": {
+            "type": "string",
+            "title": "Relative Path"
+          },
+          "size_bytes": {
+            "type": "integer",
+            "title": "Size Bytes"
+          },
+          "content": {
+            "type": "string",
+            "title": "Content"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "relative_path",
+          "size_bytes",
+          "content"
+        ],
+        "title": "BridgeDocumentResponse"
+      },
+      "BridgeEvidenceResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "task_id": {
+            "type": "string",
+            "title": "Task Id"
+          },
+          "submitted_by_client_id": {
+            "type": "string",
+            "title": "Submitted By Client Id"
+          },
+          "commit_hash": {
+            "type": "string",
+            "title": "Commit Hash"
+          },
+          "branch_name": {
+            "type": "string",
+            "title": "Branch Name"
+          },
+          "modified_files": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Modified Files"
+          },
+          "tests_passed": {
+            "type": "integer",
+            "title": "Tests Passed"
+          },
+          "tests_failed": {
+            "type": "integer",
+            "title": "Tests Failed"
+          },
+          "tests_skipped": {
+            "type": "integer",
+            "title": "Tests Skipped"
+          },
+          "execution_duration_sec": {
+            "type": "number",
+            "title": "Execution Duration Sec"
+          },
+          "test_output_summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Test Output Summary"
+          },
+          "verification_status": {
+            "type": "string",
+            "title": "Verification Status"
+          },
+          "submitted_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Submitted At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "task_id",
+          "submitted_by_client_id",
+          "commit_hash",
+          "branch_name",
+          "modified_files",
+          "tests_passed",
+          "tests_failed",
+          "tests_skipped",
+          "execution_duration_sec",
+          "verification_status",
+          "submitted_at"
+        ],
+        "title": "BridgeEvidenceResponse"
+      },
+      "BridgeEvidenceSubmissionRequest": {
+        "properties": {
+          "commit_hash": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 7,
+            "title": "Commit Hash"
+          },
+          "branch_name": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Branch Name",
+            "default": "main"
+          },
+          "modified_files": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Modified Files"
+          },
+          "tests_passed": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Tests Passed"
+          },
+          "tests_failed": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Tests Failed",
+            "default": 0
+          },
+          "tests_skipped": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Tests Skipped",
+            "default": 0
+          },
+          "execution_duration_sec": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Execution Duration Sec",
+            "default": 0.0
+          },
+          "test_output_summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Test Output Summary"
+          },
+          "verification_status": {
+            "type": "string",
+            "maxLength": 50,
+            "title": "Verification Status",
+            "default": "VERIFIED"
+          }
+        },
+        "type": "object",
+        "required": [
+          "commit_hash",
+          "modified_files",
+          "tests_passed"
+        ],
+        "title": "BridgeEvidenceSubmissionRequest"
+      },
+      "BridgePaginatedTaskListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BridgeTaskResponse"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "BridgePaginatedTaskListResponse"
+      },
+      "BridgeProjectStatusResponse": {
+        "properties": {
+          "project_name": {
+            "type": "string",
+            "title": "Project Name"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "git_head": {
+            "type": "string",
+            "title": "Git Head"
+          },
+          "active_branch": {
+            "type": "string",
+            "title": "Active Branch"
+          },
+          "working_tree_clean": {
+            "type": "boolean",
+            "title": "Working Tree Clean"
+          },
+          "total_tests": {
+            "type": "integer",
+            "title": "Total Tests"
+          },
+          "active_tasks_count": {
+            "type": "integer",
+            "title": "Active Tasks Count"
+          },
+          "pending_approvals_count": {
+            "type": "integer",
+            "title": "Pending Approvals Count"
+          },
+          "providers_status": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Providers Status"
+          },
+          "database_engine": {
+            "type": "string",
+            "title": "Database Engine"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Timestamp"
+          }
+        },
+        "type": "object",
+        "required": [
+          "project_name",
+          "version",
+          "git_head",
+          "active_branch",
+          "working_tree_clean",
+          "total_tests",
+          "active_tasks_count",
+          "pending_approvals_count",
+          "providers_status",
+          "database_engine",
+          "timestamp"
+        ],
+        "title": "BridgeProjectStatusResponse"
+      },
+      "BridgeReviewResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "task_id": {
+            "type": "string",
+            "title": "Task Id"
+          },
+          "reviewer_client_id": {
+            "type": "string",
+            "title": "Reviewer Client Id"
+          },
+          "verdict": {
+            "type": "string",
+            "title": "Verdict"
+          },
+          "review_comments": {
+            "type": "string",
+            "title": "Review Comments"
+          },
+          "suggested_improvements": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suggested Improvements"
+          },
+          "reviewed_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Reviewed At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "task_id",
+          "reviewer_client_id",
+          "verdict",
+          "review_comments",
+          "reviewed_at"
+        ],
+        "title": "BridgeReviewResponse"
+      },
+      "BridgeReviewSubmissionRequest": {
+        "properties": {
+          "verdict": {
+            "$ref": "#/components/schemas/BridgeReviewVerdict"
+          },
+          "review_comments": {
+            "type": "string",
+            "minLength": 10,
+            "title": "Review Comments"
+          },
+          "suggested_improvements": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suggested Improvements"
+          }
+        },
+        "type": "object",
+        "required": [
+          "verdict",
+          "review_comments"
+        ],
+        "title": "BridgeReviewSubmissionRequest"
+      },
+      "BridgeReviewVerdict": {
+        "type": "string",
+        "enum": [
+          "APPROVE",
+          "REQUEST_CHANGES",
+          "COMMENT",
+          "REJECT"
+        ],
+        "title": "BridgeReviewVerdict"
+      },
+      "BridgeTaskClaimRequest": {
+        "properties": {
+          "lease_minutes": {
+            "type": "integer",
+            "maximum": 240.0,
+            "minimum": 5.0,
+            "title": "Lease Minutes",
+            "default": 30
+          },
+          "expected_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Version"
+          }
+        },
+        "type": "object",
+        "title": "BridgeTaskClaimRequest"
+      },
+      "BridgeTaskClaimResponse": {
+        "properties": {
+          "task_id": {
+            "type": "string",
+            "title": "Task Id"
+          },
+          "task_number": {
+            "type": "string",
+            "title": "Task Number"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "claimed_by_client_id": {
+            "type": "string",
+            "title": "Claimed By Client Id"
+          },
+          "claimed_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Claimed At"
+          },
+          "lease_expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Lease Expires At"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "task_id",
+          "task_number",
+          "status",
+          "claimed_by_client_id",
+          "claimed_at",
+          "lease_expires_at",
+          "version"
+        ],
+        "title": "BridgeTaskClaimResponse"
+      },
+      "BridgeTaskCreateRequest": {
+        "properties": {
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 5,
+            "title": "Title"
+          },
+          "description": {
+            "type": "string",
+            "minLength": 10,
+            "title": "Description"
+          },
+          "phase": {
+            "type": "string",
+            "maxLength": 50,
+            "title": "Phase",
+            "default": "DEVELOPMENT"
+          },
+          "priority": {
+            "$ref": "#/components/schemas/BridgeTaskPriority",
+            "default": "MEDIUM"
+          },
+          "assigned_to_client_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assigned To Client Id"
+          },
+          "requirements": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requirements"
+          },
+          "target_files": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Files"
+          },
+          "idempotency_key": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Idempotency Key"
+          }
+        },
+        "type": "object",
+        "required": [
+          "title",
+          "description"
+        ],
+        "title": "BridgeTaskCreateRequest"
+      },
+      "BridgeTaskHeartbeatRequest": {
+        "properties": {
+          "lease_minutes": {
+            "type": "integer",
+            "maximum": 240.0,
+            "minimum": 5.0,
+            "title": "Lease Minutes",
+            "default": 30
+          }
+        },
+        "type": "object",
+        "title": "BridgeTaskHeartbeatRequest"
+      },
+      "BridgeTaskPriority": {
+        "type": "string",
+        "enum": [
+          "LOW",
+          "MEDIUM",
+          "HIGH",
+          "CRITICAL"
+        ],
+        "title": "BridgeTaskPriority"
+      },
+      "BridgeTaskResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "task_number": {
+            "type": "string",
+            "title": "Task Number"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "phase": {
+            "type": "string",
+            "title": "Phase"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "priority": {
+            "type": "string",
+            "title": "Priority"
+          },
+          "created_by_client_id": {
+            "type": "string",
+            "title": "Created By Client Id"
+          },
+          "assigned_to_client_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assigned To Client Id"
+          },
+          "claimed_by_client_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Claimed By Client Id"
+          },
+          "claimed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Claimed At"
+          },
+          "lease_expires_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lease Expires At"
+          },
+          "last_heartbeat_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Heartbeat At"
+          },
+          "retry_count": {
+            "type": "integer",
+            "title": "Retry Count"
+          },
+          "max_retries": {
+            "type": "integer",
+            "title": "Max Retries"
+          },
+          "requirements": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requirements"
+          },
+          "target_files": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Files"
+          },
+          "idempotency_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Idempotency Key"
+          },
+          "payload_hash": {
+            "type": "string",
+            "title": "Payload Hash"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "task_number",
+          "title",
+          "description",
+          "phase",
+          "status",
+          "priority",
+          "created_by_client_id",
+          "retry_count",
+          "max_retries",
+          "payload_hash",
+          "version",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "BridgeTaskResponse"
+      },
+      "BridgeTaskStatus": {
+        "type": "string",
+        "enum": [
+          "PROPOSED",
+          "ASSIGNED",
+          "IN_PROGRESS",
+          "PENDING_REVIEW",
+          "CHANGES_REQUESTED",
+          "COMPLETED",
+          "BLOCKED",
+          "FAILED",
+          "REJECTED",
+          "CANCELLED"
+        ],
+        "title": "BridgeTaskStatus"
+      },
+      "BridgeTaskTransitionRequest": {
+        "properties": {
+          "new_status": {
+            "$ref": "#/components/schemas/BridgeTaskStatus"
+          },
+          "expected_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Version"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "details": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Details"
+          }
+        },
+        "type": "object",
+        "required": [
+          "new_status"
+        ],
+        "title": "BridgeTaskTransitionRequest"
+      },
+      "BridgeTokenCreateRequest": {
+        "properties": {
+          "token_name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 3,
+            "title": "Token Name"
+          },
+          "scopes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Scopes"
+          },
+          "expires_in_days": {
+            "type": "integer",
+            "maximum": 365.0,
+            "minimum": 1.0,
+            "title": "Expires In Days",
+            "default": 30
+          }
+        },
+        "type": "object",
+        "required": [
+          "token_name"
+        ],
+        "title": "BridgeTokenCreateRequest"
+      },
+      "BridgeTokenResponse": {
+        "properties": {
+          "token_id": {
+            "type": "string",
+            "title": "Token Id"
+          },
+          "client_id": {
+            "type": "string",
+            "title": "Client Id"
+          },
+          "token_name": {
+            "type": "string",
+            "title": "Token Name"
+          },
+          "token_prefix": {
+            "type": "string",
+            "title": "Token Prefix"
+          },
+          "raw_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Raw Token"
+          },
+          "scopes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Scopes"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expires At"
+          },
+          "is_revoked": {
+            "type": "boolean",
+            "title": "Is Revoked"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "token_id",
+          "client_id",
+          "token_name",
+          "token_prefix",
+          "scopes",
+          "expires_at",
+          "is_revoked",
+          "created_at"
+        ],
+        "title": "BridgeTokenResponse"
+      },
+      "CategoryEvidence": {
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/VideoCategory"
+          },
+          "confidence_score": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Confidence Score"
+          },
+          "matched_signals": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Matched Signals"
+          },
+          "acoustic_profile_match": {
+            "type": "string",
+            "title": "Acoustic Profile Match"
+          },
+          "scene_tempo_match": {
+            "type": "string",
+            "title": "Scene Tempo Match"
+          }
+        },
+        "type": "object",
+        "required": [
+          "category",
+          "confidence_score",
+          "matched_signals",
+          "acoustic_profile_match",
+          "scene_tempo_match"
+        ],
+        "title": "CategoryEvidence"
+      },
+      "ConfirmManualPayload": {
+        "properties": {
+          "published_url": {
+            "type": "string",
+            "minLength": 8,
+            "title": "Published Url",
+            "description": "Actual live URL where content was published."
+          },
+          "allow_test_fixture": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Allow Test Fixture",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "published_url"
+        ],
+        "title": "ConfirmManualPayload"
+      },
+      "CreateApprovalPayload": {
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "title": "Project Id"
+          },
+          "render_version_id": {
+            "type": "string",
+            "title": "Render Version Id"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "hashtags": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hashtags"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language",
+            "default": "ta-en"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category",
+            "default": "ENTERTAINMENT"
+          },
+          "destination_platforms": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Destination Platforms",
+            "default": [
+              "YOUTUBE_SHORTS",
+              "INSTAGRAM_REELS"
+            ]
+          },
+          "publishing_mode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Publishing Mode",
+            "default": "MANUAL_EXPORT"
+          },
+          "visibility": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Visibility",
+            "default": "PUBLIC"
+          }
+        },
+        "type": "object",
+        "required": [
+          "project_id",
+          "render_version_id"
+        ],
+        "title": "CreateApprovalPayload"
+      },
+      "CreateEDLRequest": {
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "title": "Project Id"
+          },
+          "source_media_id": {
+            "type": "string",
+            "title": "Source Media Id"
+          },
+          "highlight_candidate_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Highlight Candidate Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": "Untitled Short"
+          },
+          "start_time": {
+            "type": "number",
+            "title": "Start Time"
+          },
+          "end_time": {
+            "type": "number",
+            "title": "End Time"
+          },
+          "target_aspect_ratio": {
+            "type": "string",
+            "title": "Target Aspect Ratio",
+            "default": "9:16"
+          },
+          "target_resolution": {
+            "type": "string",
+            "title": "Target Resolution",
+            "default": "720x1280"
+          },
+          "crop_x": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crop X"
+          },
+          "crop_y": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crop Y"
+          },
+          "crop_width": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crop Width"
+          },
+          "crop_height": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crop Height"
+          },
+          "subtitle_enabled": {
+            "type": "boolean",
+            "title": "Subtitle Enabled",
+            "default": true
+          },
+          "subtitle_font_name": {
+            "type": "string",
+            "title": "Subtitle Font Name",
+            "default": "Noto Sans Tamil"
+          },
+          "subtitle_font_size": {
+            "type": "integer",
+            "title": "Subtitle Font Size",
+            "default": 24
+          },
+          "subtitle_primary_color": {
+            "type": "string",
+            "title": "Subtitle Primary Color",
+            "default": "&H00FFFFFF"
+          },
+          "subtitle_outline_color": {
+            "type": "string",
+            "title": "Subtitle Outline Color",
+            "default": "&H00000000"
+          },
+          "subtitle_word_highlight": {
+            "type": "boolean",
+            "title": "Subtitle Word Highlight",
+            "default": true
+          },
+          "subtitle_margin_v": {
+            "type": "integer",
+            "title": "Subtitle Margin V",
+            "default": 120
+          },
+          "audio_volume": {
+            "type": "number",
+            "title": "Audio Volume",
+            "default": 1.0
+          },
+          "audio_normalize": {
+            "type": "boolean",
+            "title": "Audio Normalize",
+            "default": true
+          },
+          "audio_ducking": {
+            "type": "boolean",
+            "title": "Audio Ducking",
+            "default": false
+          },
+          "audio_fade_in": {
+            "type": "number",
+            "title": "Audio Fade In",
+            "default": 0.2
+          },
+          "audio_fade_out": {
+            "type": "number",
+            "title": "Audio Fade Out",
+            "default": 0.4
+          },
+          "background_music_asset_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Background Music Asset Id"
+          },
+          "background_music_volume": {
+            "type": "number",
+            "title": "Background Music Volume",
+            "default": 0.15
+          }
+        },
+        "type": "object",
+        "required": [
+          "project_id",
+          "source_media_id",
+          "start_time",
+          "end_time"
+        ],
+        "title": "CreateEDLRequest"
+      },
+      "CreateProjectRequest": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "project_type": {
+            "type": "string",
+            "pattern": "^(ORIGINAL_CREATION|LONG_TO_SHORTS)$",
+            "title": "Project Type"
+          },
+          "language": {
+            "type": "string",
+            "maxLength": 20,
+            "title": "Language",
+            "default": "ta-en"
+          },
+          "target_duration_seconds": {
+            "type": "integer",
+            "maximum": 180.0,
+            "minimum": 5.0,
+            "title": "Target Duration Seconds",
+            "default": 45
+          },
+          "target_aspect_ratio": {
+            "type": "string",
+            "pattern": "^(9:16|16:9|1:1)$",
+            "title": "Target Aspect Ratio",
+            "default": "9:16"
+          },
+          "burned_captions": {
+            "type": "boolean",
+            "title": "Burned Captions",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "project_type"
+        ],
+        "title": "CreateProjectRequest"
+      },
+      "CreateUniverseRequest": {
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "title": "Project Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "genre": {
+            "type": "string",
+            "title": "Genre",
+            "default": "Comedy Animation"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "world_rules": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "World Rules"
+          }
+        },
+        "type": "object",
+        "required": [
+          "project_id",
+          "name",
+          "description"
+        ],
+        "title": "CreateUniverseRequest"
+      },
+      "CreatorCommandResponse": {
+        "properties": {
+          "trace_id": {
+            "type": "string",
+            "title": "Trace Id"
+          },
+          "intent": {
+            "$ref": "#/components/schemas/ValidatedIntent"
+          },
+          "plan": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TaskPlan"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "is_configured": {
+            "type": "boolean",
+            "title": "Is Configured"
+          },
+          "missing_configurations": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Missing Configurations"
+          }
+        },
+        "type": "object",
+        "required": [
+          "trace_id",
+          "intent",
+          "status",
+          "message",
+          "is_configured"
+        ],
+        "title": "CreatorCommandResponse"
+      },
+      "DetectCategoryRequest": {
+        "properties": {
+          "transcript_text": {
+            "type": "string",
+            "title": "Transcript Text"
+          },
+          "scene_cut_count": {
+            "type": "integer",
+            "title": "Scene Cut Count",
+            "default": 5
+          },
+          "duration_seconds": {
+            "type": "number",
+            "title": "Duration Seconds",
+            "default": 60.0
+          },
+          "has_speech": {
+            "type": "boolean",
+            "title": "Has Speech",
+            "default": true
+          },
+          "owner_override": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VideoCategory"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "transcript_text"
+        ],
+        "title": "DetectCategoryRequest"
+      },
+      "DeviceInfoResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "device_name": {
+            "type": "string",
+            "title": "Device Name"
+          },
+          "device_type": {
+            "type": "string",
+            "title": "Device Type"
+          },
+          "client_version": {
+            "type": "string",
+            "title": "Client Version"
+          },
+          "is_revoked": {
+            "type": "boolean",
+            "title": "Is Revoked"
+          },
+          "last_heartbeat": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Heartbeat"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "device_name",
+          "device_type",
+          "client_version",
+          "is_revoked",
+          "last_heartbeat",
+          "created_at"
+        ],
+        "title": "DeviceInfoResponse"
+      },
+      "DeviceRegisterRequest": {
+        "properties": {
+          "device_name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 2,
+            "title": "Device Name"
+          },
+          "device_type": {
+            "type": "string",
+            "maxLength": 50,
+            "title": "Device Type",
+            "default": "WINDOWS_PC"
+          },
+          "client_version": {
+            "type": "string",
+            "maxLength": 50,
+            "title": "Client Version",
+            "default": "1.0.0"
+          },
+          "public_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Public Key"
+          },
+          "capabilities": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Capabilities"
+          }
+        },
+        "type": "object",
+        "required": [
+          "device_name"
+        ],
+        "title": "DeviceRegisterRequest"
+      },
+      "DeviceRegisterResponse": {
+        "properties": {
+          "device_id": {
+            "type": "string",
+            "title": "Device Id"
+          },
+          "device_name": {
+            "type": "string",
+            "title": "Device Name"
+          },
+          "device_type": {
+            "type": "string",
+            "title": "Device Type"
+          },
+          "client_version": {
+            "type": "string",
+            "title": "Client Version"
+          },
+          "device_token": {
+            "type": "string",
+            "title": "Device Token"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "is_revoked": {
+            "type": "boolean",
+            "title": "Is Revoked"
+          }
+        },
+        "type": "object",
+        "required": [
+          "device_id",
+          "device_name",
+          "device_type",
+          "client_version",
+          "device_token",
+          "created_at",
+          "is_revoked"
+        ],
+        "title": "DeviceRegisterResponse"
+      },
+      "EDLResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "project_id": {
+            "type": "string",
+            "title": "Project Id"
+          },
+          "source_media_id": {
+            "type": "string",
+            "title": "Source Media Id"
+          },
+          "highlight_candidate_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Highlight Candidate Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "start_time": {
+            "type": "number",
+            "title": "Start Time"
+          },
+          "end_time": {
+            "type": "number",
+            "title": "End Time"
+          },
+          "duration_seconds": {
+            "type": "number",
+            "title": "Duration Seconds"
+          },
+          "target_aspect_ratio": {
+            "type": "string",
+            "title": "Target Aspect Ratio"
+          },
+          "target_resolution": {
+            "type": "string",
+            "title": "Target Resolution"
+          },
+          "crop_x": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crop X"
+          },
+          "crop_y": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crop Y"
+          },
+          "crop_width": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crop Width"
+          },
+          "crop_height": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crop Height"
+          },
+          "subtitle_enabled": {
+            "type": "boolean",
+            "title": "Subtitle Enabled"
+          },
+          "subtitle_font_name": {
+            "type": "string",
+            "title": "Subtitle Font Name"
+          },
+          "subtitle_font_size": {
+            "type": "integer",
+            "title": "Subtitle Font Size"
+          },
+          "subtitle_primary_color": {
+            "type": "string",
+            "title": "Subtitle Primary Color"
+          },
+          "subtitle_outline_color": {
+            "type": "string",
+            "title": "Subtitle Outline Color"
+          },
+          "subtitle_word_highlight": {
+            "type": "boolean",
+            "title": "Subtitle Word Highlight"
+          },
+          "subtitle_margin_v": {
+            "type": "integer",
+            "title": "Subtitle Margin V"
+          },
+          "audio_volume": {
+            "type": "number",
+            "title": "Audio Volume"
+          },
+          "audio_normalize": {
+            "type": "boolean",
+            "title": "Audio Normalize"
+          },
+          "audio_ducking": {
+            "type": "boolean",
+            "title": "Audio Ducking"
+          },
+          "audio_fade_in": {
+            "type": "number",
+            "title": "Audio Fade In"
+          },
+          "audio_fade_out": {
+            "type": "number",
+            "title": "Audio Fade Out"
+          },
+          "background_music_asset_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Background Music Asset Id"
+          },
+          "background_music_volume": {
+            "type": "number",
+            "title": "Background Music Volume"
+          },
+          "current_version": {
+            "type": "integer",
+            "title": "Current Version"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "project_id",
+          "source_media_id",
+          "highlight_candidate_id",
+          "title",
+          "start_time",
+          "end_time",
+          "duration_seconds",
+          "target_aspect_ratio",
+          "target_resolution",
+          "crop_x",
+          "crop_y",
+          "crop_width",
+          "crop_height",
+          "subtitle_enabled",
+          "subtitle_font_name",
+          "subtitle_font_size",
+          "subtitle_primary_color",
+          "subtitle_outline_color",
+          "subtitle_word_highlight",
+          "subtitle_margin_v",
+          "audio_volume",
+          "audio_normalize",
+          "audio_ducking",
+          "audio_fade_in",
+          "audio_fade_out",
+          "background_music_asset_id",
+          "background_music_volume",
+          "current_version",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "EDLResponse"
+      },
+      "GenerateConceptRequest": {
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "title": "Project Id"
+          },
+          "creative_direction": {
+            "type": "string",
+            "title": "Creative Direction"
+          },
+          "target_category": {
+            "type": "string",
+            "title": "Target Category",
+            "default": "ANIMATION"
+          },
+          "language": {
+            "type": "string",
+            "title": "Language",
+            "default": "ta-en"
+          },
+          "trend_topic": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trend Topic"
+          }
+        },
+        "type": "object",
+        "required": [
+          "project_id",
+          "creative_direction"
+        ],
+        "title": "GenerateConceptRequest"
+      },
+      "GenerateScriptRequest": {
+        "properties": {
+          "concept_id": {
+            "type": "string",
+            "title": "Concept Id"
+          },
+          "universe_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Universe Id"
+          },
+          "language": {
+            "type": "string",
+            "title": "Language",
+            "default": "ta-en"
+          },
+          "scene_count": {
+            "type": "integer",
+            "title": "Scene Count",
+            "default": 3
+          }
+        },
+        "type": "object",
+        "required": [
+          "concept_id"
+        ],
+        "title": "GenerateScriptRequest"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "HeartbeatResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "device_id": {
+            "type": "string",
+            "title": "Device Id"
+          },
+          "server_time": {
+            "type": "string",
+            "title": "Server Time"
+          },
+          "pending_tasks": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Pending Tasks",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "device_id",
+          "server_time"
+        ],
+        "title": "HeartbeatResponse"
+      },
+      "HighlightCandidateResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "source_media_id": {
+            "type": "string",
+            "title": "Source Media Id"
+          },
+          "project_id": {
+            "type": "string",
+            "title": "Project Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "start_time": {
+            "type": "number",
+            "title": "Start Time"
+          },
+          "end_time": {
+            "type": "number",
+            "title": "End Time"
+          },
+          "duration_seconds": {
+            "type": "number",
+            "title": "Duration Seconds"
+          },
+          "category": {
+            "type": "string",
+            "title": "Category"
+          },
+          "overall_score": {
+            "type": "number",
+            "title": "Overall Score"
+          },
+          "hook_score": {
+            "type": "number",
+            "title": "Hook Score"
+          },
+          "retention_score": {
+            "type": "number",
+            "title": "Retention Score"
+          },
+          "flow_score": {
+            "type": "number",
+            "title": "Flow Score"
+          },
+          "explanation": {
+            "type": "string",
+            "title": "Explanation"
+          },
+          "transcript_excerpt": {
+            "type": "string",
+            "title": "Transcript Excerpt"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "metadata_json": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Metadata Json"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "source_media_id",
+          "project_id",
+          "title",
+          "start_time",
+          "end_time",
+          "duration_seconds",
+          "category",
+          "overall_score",
+          "hook_score",
+          "retention_score",
+          "flow_score",
+          "explanation",
+          "transcript_excerpt",
+          "status",
+          "metadata_json",
+          "created_at"
+        ],
+        "title": "HighlightCandidateResponse"
+      },
+      "InitOwnerRequest": {
+        "properties": {
+          "username": {
+            "type": "string",
+            "title": "Username"
+          },
+          "password": {
+            "type": "string",
+            "title": "Password"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          }
+        },
+        "type": "object",
+        "required": [
+          "username",
+          "password"
+        ],
+        "title": "InitOwnerRequest"
+      },
+      "IntentCategory": {
+        "type": "string",
+        "enum": [
+          "CREATE_ORIGINAL_VIDEO",
+          "REPURPOSE_LONG_VIDEO",
+          "EDIT_CLIP",
+          "REQUEST_APPROVAL",
+          "QUERY_STATUS",
+          "MANAGE_MEMORY",
+          "UNKNOWN"
+        ],
+        "title": "IntentCategory"
+      },
+      "IntentRequest": {
+        "properties": {
+          "prompt": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Prompt",
+            "description": "Natural language prompt in Tamil, English, or Tanglish"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id",
+            "description": "Associated project ID if applicable"
+          },
+          "preferred_language": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LanguageMode"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Explicit language preference if specified"
+          }
+        },
+        "type": "object",
+        "required": [
+          "prompt"
+        ],
+        "title": "IntentRequest"
+      },
+      "LanguageMode": {
+        "type": "string",
+        "enum": [
+          "ta",
+          "en",
+          "ta-en",
+          "unknown"
+        ],
+        "title": "LanguageMode"
+      },
+      "LoginRequest": {
+        "properties": {
+          "username": {
+            "type": "string",
+            "title": "Username"
+          },
+          "password": {
+            "type": "string",
+            "title": "Password"
+          }
+        },
+        "type": "object",
+        "required": [
+          "username",
+          "password"
+        ],
+        "title": "LoginRequest"
+      },
+      "MemoryItem": {
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "category": {
+            "type": "string",
+            "title": "Category"
+          },
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "content": {
+            "type": "string",
+            "title": "Content"
+          },
+          "confidence": {
+            "type": "number",
+            "title": "Confidence",
+            "default": 1.0
+          },
+          "is_owner_approved": {
+            "type": "boolean",
+            "title": "Is Owner Approved",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "category",
+          "key",
+          "content"
+        ],
+        "title": "MemoryItem"
+      },
+      "PlanStep": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "tool_name": {
+            "type": "string",
+            "title": "Tool Name"
+          },
+          "parameters": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Parameters"
+          },
+          "dependencies": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Dependencies"
+          },
+          "status": {
+            "$ref": "#/components/schemas/StepStatus",
+            "default": "PENDING"
+          },
+          "assigned_provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assigned Provider"
+          },
+          "estimated_cost": {
+            "type": "number",
+            "title": "Estimated Cost",
+            "default": 0.0
+          },
+          "error_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Message"
+          },
+          "output_artifact_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Artifact Ref"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "tool_name"
+        ],
+        "title": "PlanStep"
+      },
+      "ProductionPipelineResult": {
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "title": "Job Id"
+          },
+          "project_id": {
+            "type": "string",
+            "title": "Project Id"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "pipeline_type": {
+            "type": "string",
+            "title": "Pipeline Type"
+          },
+          "concept_title": {
+            "type": "string",
+            "title": "Concept Title"
+          },
+          "script_id": {
+            "type": "string",
+            "title": "Script Id"
+          },
+          "storyboard_count": {
+            "type": "integer",
+            "title": "Storyboard Count"
+          },
+          "animation_assets_count": {
+            "type": "integer",
+            "title": "Animation Assets Count"
+          },
+          "edl_id": {
+            "type": "string",
+            "title": "Edl Id"
+          },
+          "rendered_version_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rendered Version Id"
+          },
+          "rendered_version_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rendered Version Number"
+          },
+          "output_mp4_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Mp4 Path"
+          },
+          "qa_status": {
+            "type": "string",
+            "title": "Qa Status"
+          },
+          "critic_overall_score": {
+            "type": "number",
+            "title": "Critic Overall Score"
+          },
+          "critic_verdict": {
+            "type": "string",
+            "title": "Critic Verdict"
+          },
+          "cost_spent_usd": {
+            "type": "number",
+            "title": "Cost Spent Usd"
+          },
+          "execution_time_seconds": {
+            "type": "number",
+            "title": "Execution Time Seconds"
+          }
+        },
+        "type": "object",
+        "required": [
+          "job_id",
+          "project_id",
+          "status",
+          "pipeline_type",
+          "concept_title",
+          "script_id",
+          "storyboard_count",
+          "animation_assets_count",
+          "edl_id",
+          "qa_status",
+          "critic_overall_score",
+          "critic_verdict",
+          "cost_spent_usd",
+          "execution_time_seconds"
+        ],
+        "title": "ProductionPipelineResult"
+      },
+      "ProjectResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "project_type": {
+            "type": "string",
+            "title": "Project Type"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "language": {
+            "type": "string",
+            "title": "Language"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "title": "Updated At"
+          },
+          "settings": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProjectSettingsResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "project_type",
+          "status",
+          "language",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "ProjectResponse"
+      },
+      "ProjectSettingsResponse": {
+        "properties": {
+          "target_duration_seconds": {
+            "type": "integer",
+            "title": "Target Duration Seconds"
+          },
+          "target_aspect_ratio": {
+            "type": "string",
+            "title": "Target Aspect Ratio"
+          },
+          "caption_style": {
+            "type": "string",
+            "title": "Caption Style"
+          },
+          "burned_captions": {
+            "type": "boolean",
+            "title": "Burned Captions"
+          },
+          "auto_render_candidates": {
+            "type": "boolean",
+            "title": "Auto Render Candidates"
+          },
+          "custom_instructions": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Custom Instructions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "target_duration_seconds",
+          "target_aspect_ratio",
+          "caption_style",
+          "burned_captions",
+          "auto_render_candidates"
+        ],
+        "title": "ProjectSettingsResponse"
+      },
+      "ProjectType": {
+        "type": "string",
+        "enum": [
+          "ORIGINAL_CREATION",
+          "LONG_TO_SHORTS"
+        ],
+        "title": "ProjectType"
+      },
+      "ProviderStatus": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "capability": {
+            "type": "string",
+            "title": "Capability"
+          },
+          "is_configured": {
+            "type": "boolean",
+            "title": "Is Configured"
+          },
+          "model_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Id"
+          },
+          "status_label": {
+            "type": "string",
+            "title": "Status Label"
+          },
+          "missing_fields": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Missing Fields",
+            "default": []
+          },
+          "error_details": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Details"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "capability",
+          "is_configured",
+          "status_label"
+        ],
+        "title": "ProviderStatus"
+      },
+      "PublishDispatchPayload": {
+        "properties": {
+          "approval_id": {
+            "type": "string",
+            "title": "Approval Id"
+          },
+          "base_api_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Api Url",
+            "default": "http://localhost:8000"
+          }
+        },
+        "type": "object",
+        "required": [
+          "approval_id"
+        ],
+        "title": "PublishDispatchPayload"
+      },
+      "PublishingJobResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "project_id": {
+            "type": "string",
+            "title": "Project Id"
+          },
+          "approval_id": {
+            "type": "string",
+            "title": "Approval Id"
+          },
+          "render_version_id": {
+            "type": "string",
+            "title": "Render Version Id"
+          },
+          "platform": {
+            "type": "string",
+            "title": "Platform"
+          },
+          "publishing_mode": {
+            "type": "string",
+            "title": "Publishing Mode"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "progress_percent": {
+            "type": "integer",
+            "title": "Progress Percent"
+          },
+          "upload_progress_bytes": {
+            "type": "integer",
+            "title": "Upload Progress Bytes"
+          },
+          "total_bytes": {
+            "type": "integer",
+            "title": "Total Bytes"
+          },
+          "remote_container_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remote Container Id"
+          },
+          "remote_media_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remote Media Id"
+          },
+          "published_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published Url"
+          },
+          "visibility": {
+            "type": "string",
+            "title": "Visibility"
+          },
+          "scheduled_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scheduled At"
+          },
+          "scheduled_timezone": {
+            "type": "string",
+            "title": "Scheduled Timezone"
+          },
+          "error_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Message"
+          },
+          "retry_count": {
+            "type": "integer",
+            "title": "Retry Count"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "project_id",
+          "approval_id",
+          "render_version_id",
+          "platform",
+          "publishing_mode",
+          "status",
+          "progress_percent",
+          "upload_progress_bytes",
+          "total_bytes",
+          "remote_container_id",
+          "remote_media_id",
+          "published_url",
+          "visibility",
+          "scheduled_at",
+          "scheduled_timezone",
+          "error_message",
+          "retry_count",
+          "created_at"
+        ],
+        "title": "PublishingJobResponse"
+      },
+      "RegisterDeviceRequest": {
+        "properties": {
+          "device_name": {
+            "type": "string",
+            "title": "Device Name"
+          },
+          "device_type": {
+            "type": "string",
+            "title": "Device Type",
+            "default": "WINDOWS_PC"
+          },
+          "public_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Public Key"
+          }
+        },
+        "type": "object",
+        "required": [
+          "device_name"
+        ],
+        "title": "RegisterDeviceRequest"
+      },
+      "RejectPayload": {
+        "properties": {
+          "feedback": {
+            "type": "string",
+            "minLength": 3,
+            "title": "Feedback",
+            "description": "Specific feedback notes explaining rejection reason."
+          }
+        },
+        "type": "object",
+        "required": [
+          "feedback"
+        ],
+        "title": "RejectPayload"
+      },
+      "RenderJobResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "edl_id": {
+            "type": "string",
+            "title": "Edl Id"
+          },
+          "version_number": {
+            "type": "integer",
+            "title": "Version Number"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "stage": {
+            "type": "string",
+            "title": "Stage"
+          },
+          "progress_percent": {
+            "type": "integer",
+            "title": "Progress Percent"
+          },
+          "output_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Path"
+          },
+          "output_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Sha256"
+          },
+          "output_file_size": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output File Size"
+          },
+          "error_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Message"
+          },
+          "qa_metadata_json": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Qa Metadata Json"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "edl_id",
+          "version_number",
+          "status",
+          "stage",
+          "progress_percent",
+          "output_path",
+          "output_sha256",
+          "output_file_size",
+          "error_message",
+          "qa_metadata_json",
+          "created_at",
+          "completed_at"
+        ],
+        "title": "RenderJobResponse"
+      },
+      "RenderVersionResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "edl_id": {
+            "type": "string",
+            "title": "Edl Id"
+          },
+          "version_number": {
+            "type": "integer",
+            "title": "Version Number"
+          },
+          "storage_path": {
+            "type": "string",
+            "title": "Storage Path"
+          },
+          "sha256_hash": {
+            "type": "string",
+            "title": "Sha256 Hash"
+          },
+          "file_size_bytes": {
+            "type": "integer",
+            "title": "File Size Bytes"
+          },
+          "duration_seconds": {
+            "type": "number",
+            "title": "Duration Seconds"
+          },
+          "width": {
+            "type": "integer",
+            "title": "Width"
+          },
+          "height": {
+            "type": "integer",
+            "title": "Height"
+          },
+          "aspect_ratio": {
+            "type": "string",
+            "title": "Aspect Ratio"
+          },
+          "frame_rate": {
+            "type": "number",
+            "title": "Frame Rate"
+          },
+          "video_codec": {
+            "type": "string",
+            "title": "Video Codec"
+          },
+          "audio_codec": {
+            "type": "string",
+            "title": "Audio Codec"
+          },
+          "qa_report": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Qa Report"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "edl_id",
+          "version_number",
+          "storage_path",
+          "sha256_hash",
+          "file_size_bytes",
+          "duration_seconds",
+          "width",
+          "height",
+          "aspect_ratio",
+          "frame_rate",
+          "video_codec",
+          "audio_codec",
+          "qa_report",
+          "created_at"
+        ],
+        "title": "RenderVersionResponse"
+      },
+      "SchedulePayload": {
+        "properties": {
+          "scheduled_at": {
+            "type": "string",
+            "title": "Scheduled At",
+            "description": "ISO 8601 string for scheduled release timestamp."
+          },
+          "timezone": {
+            "type": "string",
+            "title": "Timezone",
+            "default": "Asia/Kolkata"
+          }
+        },
+        "type": "object",
+        "required": [
+          "scheduled_at"
+        ],
+        "title": "SchedulePayload"
+      },
+      "SegmentResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "segment_index": {
+            "type": "integer",
+            "title": "Segment Index"
+          },
+          "start_time": {
+            "type": "number",
+            "title": "Start Time"
+          },
+          "end_time": {
+            "type": "number",
+            "title": "End Time"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "language": {
+            "type": "string",
+            "title": "Language"
+          },
+          "confidence": {
+            "type": "number",
+            "title": "Confidence"
+          },
+          "speaker_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Speaker Id"
+          },
+          "words": {
+            "items": {
+              "$ref": "#/components/schemas/WordResponse"
+            },
+            "type": "array",
+            "title": "Words",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "segment_index",
+          "start_time",
+          "end_time",
+          "text",
+          "language",
+          "confidence",
+          "speaker_id"
+        ],
+        "title": "SegmentResponse"
+      },
+      "SocialAccountResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "platform": {
+            "type": "string",
+            "title": "Platform"
+          },
+          "account_type": {
+            "type": "string",
+            "title": "Account Type"
+          },
+          "account_id": {
+            "type": "string",
+            "title": "Account Id"
+          },
+          "account_handle": {
+            "type": "string",
+            "title": "Account Handle"
+          },
+          "account_name": {
+            "type": "string",
+            "title": "Account Name"
+          },
+          "profile_image_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile Image Url"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "connection_health": {
+            "type": "string",
+            "title": "Connection Health"
+          },
+          "connection_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Connection Error"
+          },
+          "token_expires_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Token Expires At"
+          },
+          "is_expired": {
+            "type": "boolean",
+            "title": "Is Expired"
+          },
+          "last_verified_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Verified At"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "platform",
+          "account_type",
+          "account_id",
+          "account_handle",
+          "account_name",
+          "profile_image_url",
+          "status",
+          "connection_health",
+          "connection_error",
+          "token_expires_at",
+          "is_expired",
+          "last_verified_at",
+          "created_at"
+        ],
+        "title": "SocialAccountResponse"
+      },
+      "SourceMediaResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "project_id": {
+            "type": "string",
+            "title": "Project Id"
+          },
+          "file_name": {
+            "type": "string",
+            "title": "File Name"
+          },
+          "file_size_bytes": {
+            "type": "integer",
+            "title": "File Size Bytes"
+          },
+          "storage_path": {
+            "type": "string",
+            "title": "Storage Path"
+          },
+          "sha256_hash": {
+            "type": "string",
+            "title": "Sha256 Hash"
+          },
+          "mime_type": {
+            "type": "string",
+            "title": "Mime Type"
+          },
+          "duration_seconds": {
+            "type": "number",
+            "title": "Duration Seconds"
+          },
+          "width": {
+            "type": "integer",
+            "title": "Width"
+          },
+          "height": {
+            "type": "integer",
+            "title": "Height"
+          },
+          "aspect_ratio": {
+            "type": "string",
+            "title": "Aspect Ratio"
+          },
+          "frame_rate": {
+            "type": "number",
+            "title": "Frame Rate"
+          },
+          "video_codec": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Video Codec"
+          },
+          "audio_codec": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Audio Codec"
+          },
+          "audio_channels": {
+            "type": "integer",
+            "title": "Audio Channels"
+          },
+          "audio_sample_rate": {
+            "type": "integer",
+            "title": "Audio Sample Rate"
+          },
+          "overall_bitrate": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overall Bitrate"
+          },
+          "rotation": {
+            "type": "integer",
+            "title": "Rotation"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "project_id",
+          "file_name",
+          "file_size_bytes",
+          "storage_path",
+          "sha256_hash",
+          "mime_type",
+          "duration_seconds",
+          "width",
+          "height",
+          "aspect_ratio",
+          "frame_rate",
+          "video_codec",
+          "audio_codec",
+          "audio_channels",
+          "audio_sample_rate",
+          "overall_bitrate",
+          "rotation",
+          "status",
+          "created_at"
+        ],
+        "title": "SourceMediaResponse"
+      },
+      "StartAnimationPipelineRequest": {
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "title": "Project Id"
+          },
+          "creative_direction": {
+            "type": "string",
+            "title": "Creative Direction",
+            "default": "A funny misadventure between a talking mango and a wise coconut"
+          },
+          "language": {
+            "type": "string",
+            "title": "Language",
+            "default": "ta-en"
+          },
+          "budget_limit_usd": {
+            "type": "number",
+            "title": "Budget Limit Usd",
+            "default": 5.0
+          }
+        },
+        "type": "object",
+        "required": [
+          "project_id"
+        ],
+        "title": "StartAnimationPipelineRequest"
+      },
+      "StepStatus": {
+        "type": "string",
+        "enum": [
+          "PENDING",
+          "QUEUED",
+          "RUNNING",
+          "COMPLETED",
+          "FAILED",
+          "BLOCKED_UNCONFIGURED",
+          "REJECTED_BY_POLICY"
+        ],
+        "title": "StepStatus"
+      },
+      "TaskPlan": {
+        "properties": {
+          "plan_id": {
+            "type": "string",
+            "title": "Plan Id"
+          },
+          "intent": {
+            "$ref": "#/components/schemas/ValidatedIntent"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/PlanStep"
+            },
+            "type": "array",
+            "title": "Steps"
+          },
+          "status": {
+            "$ref": "#/components/schemas/StepStatus",
+            "default": "PENDING"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "total_estimated_cost": {
+            "type": "number",
+            "title": "Total Estimated Cost",
+            "default": 0.0
+          }
+        },
+        "type": "object",
+        "required": [
+          "plan_id",
+          "intent",
+          "steps"
+        ],
+        "title": "TaskPlan"
+      },
+      "TranscriptResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "source_media_id": {
+            "type": "string",
+            "title": "Source Media Id"
+          },
+          "project_id": {
+            "type": "string",
+            "title": "Project Id"
+          },
+          "language": {
+            "type": "string",
+            "title": "Language"
+          },
+          "detected_language": {
+            "type": "string",
+            "title": "Detected Language"
+          },
+          "duration_seconds": {
+            "type": "number",
+            "title": "Duration Seconds"
+          },
+          "full_text": {
+            "type": "string",
+            "title": "Full Text"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "provider_name": {
+            "type": "string",
+            "title": "Provider Name"
+          },
+          "segments": {
+            "items": {
+              "$ref": "#/components/schemas/SegmentResponse"
+            },
+            "type": "array",
+            "title": "Segments",
+            "default": []
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "source_media_id",
+          "project_id",
+          "language",
+          "detected_language",
+          "duration_seconds",
+          "full_text",
+          "status",
+          "provider_name",
+          "created_at"
+        ],
+        "title": "TranscriptResponse"
+      },
+      "TranscriptionRequest": {
+        "properties": {
+          "media_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Media Id"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          },
+          "prompt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt"
+          }
+        },
+        "type": "object",
+        "title": "TranscriptionRequest"
+      },
+      "UpdateCandidateRequest": {
+        "properties": {
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "start_time": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Time"
+          },
+          "end_time": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Time"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "type": "object",
+        "title": "UpdateCandidateRequest"
+      },
+      "UpdateEDLRequest": {
+        "properties": {
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "start_time": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Time"
+          },
+          "end_time": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Time"
+          },
+          "target_aspect_ratio": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Aspect Ratio"
+          },
+          "target_resolution": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Resolution"
+          },
+          "crop_x": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crop X"
+          },
+          "crop_y": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crop Y"
+          },
+          "crop_width": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crop Width"
+          },
+          "crop_height": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crop Height"
+          },
+          "subtitle_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtitle Enabled"
+          },
+          "subtitle_font_size": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtitle Font Size"
+          },
+          "subtitle_word_highlight": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtitle Word Highlight"
+          },
+          "subtitle_margin_v": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtitle Margin V"
+          },
+          "audio_volume": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Audio Volume"
+          },
+          "audio_normalize": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Audio Normalize"
+          },
+          "audio_ducking": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Audio Ducking"
+          },
+          "background_music_asset_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Background Music Asset Id"
+          },
+          "background_music_volume": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Background Music Volume"
+          }
+        },
+        "type": "object",
+        "title": "UpdateEDLRequest"
+      },
+      "UpdateMetadataPayload": {
+        "properties": {
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "hashtags": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hashtags"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "destination_platforms": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Destination Platforms"
+          },
+          "social_account_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Social Account Id"
+          },
+          "visibility": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Visibility"
+          }
+        },
+        "type": "object",
+        "title": "UpdateMetadataPayload"
+      },
+      "UpdateSegmentRequest": {
+        "properties": {
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          },
+          "start_time": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Time"
+          },
+          "end_time": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Time"
+          }
+        },
+        "type": "object",
+        "title": "UpdateSegmentRequest"
+      },
+      "UploadChunkResponse": {
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "title": "Session Id"
+          },
+          "chunk_index": {
+            "type": "integer",
+            "title": "Chunk Index"
+          },
+          "offset_bytes": {
+            "type": "integer",
+            "title": "Offset Bytes"
+          },
+          "chunk_size_bytes": {
+            "type": "integer",
+            "title": "Chunk Size Bytes"
+          },
+          "sha256_hash": {
+            "type": "string",
+            "title": "Sha256 Hash"
+          },
+          "is_verified": {
+            "type": "boolean",
+            "title": "Is Verified"
+          },
+          "total_chunks": {
+            "type": "integer",
+            "title": "Total Chunks"
+          },
+          "uploaded_chunks_count": {
+            "type": "integer",
+            "title": "Uploaded Chunks Count"
+          },
+          "is_complete": {
+            "type": "boolean",
+            "title": "Is Complete"
+          }
+        },
+        "type": "object",
+        "required": [
+          "session_id",
+          "chunk_index",
+          "offset_bytes",
+          "chunk_size_bytes",
+          "sha256_hash",
+          "is_verified",
+          "total_chunks",
+          "uploaded_chunks_count",
+          "is_complete"
+        ],
+        "title": "UploadChunkResponse"
+      },
+      "UploadInitRequest": {
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "title": "Project Id"
+          },
+          "file_name": {
+            "type": "string",
+            "title": "File Name"
+          },
+          "file_size_bytes": {
+            "type": "integer",
+            "maximum": 53687091200.0,
+            "exclusiveMinimum": 0.0,
+            "title": "File Size Bytes"
+          },
+          "chunk_size_bytes": {
+            "type": "integer",
+            "maximum": 67108864.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Chunk Size Bytes",
+            "default": 5242880
+          },
+          "expected_sha256": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Sha256",
+            "default": "AUTHORITATIVE_SERVER"
+          },
+          "mime_type": {
+            "type": "string",
+            "title": "Mime Type",
+            "default": "video/mp4"
+          }
+        },
+        "type": "object",
+        "required": [
+          "project_id",
+          "file_name",
+          "file_size_bytes"
+        ],
+        "title": "UploadInitRequest"
+      },
+      "UploadInitResponse": {
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "title": "Session Id"
+          },
+          "project_id": {
+            "type": "string",
+            "title": "Project Id"
+          },
+          "file_name": {
+            "type": "string",
+            "title": "File Name"
+          },
+          "file_size_bytes": {
+            "type": "integer",
+            "title": "File Size Bytes"
+          },
+          "chunk_size_bytes": {
+            "type": "integer",
+            "title": "Chunk Size Bytes"
+          },
+          "total_chunks": {
+            "type": "integer",
+            "title": "Total Chunks"
+          },
+          "expected_sha256": {
+            "type": "string",
+            "title": "Expected Sha256"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "session_id",
+          "project_id",
+          "file_name",
+          "file_size_bytes",
+          "chunk_size_bytes",
+          "total_chunks",
+          "expected_sha256",
+          "status"
+        ],
+        "title": "UploadInitResponse"
+      },
+      "UploadStatusResponse": {
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "title": "Session Id"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "file_name": {
+            "type": "string",
+            "title": "File Name"
+          },
+          "file_size_bytes": {
+            "type": "integer",
+            "title": "File Size Bytes"
+          },
+          "total_chunks": {
+            "type": "integer",
+            "title": "Total Chunks"
+          },
+          "chunk_size_bytes": {
+            "type": "integer",
+            "title": "Chunk Size Bytes"
+          },
+          "received_chunks": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Received Chunks"
+          },
+          "missing_chunks": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Missing Chunks"
+          },
+          "progress_percent": {
+            "type": "number",
+            "title": "Progress Percent"
+          }
+        },
+        "type": "object",
+        "required": [
+          "session_id",
+          "status",
+          "file_name",
+          "file_size_bytes",
+          "total_chunks",
+          "chunk_size_bytes",
+          "received_chunks",
+          "missing_chunks",
+          "progress_percent"
+        ],
+        "title": "UploadStatusResponse"
+      },
+      "UserResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "username": {
+            "type": "string",
+            "title": "Username"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "role": {
+            "type": "string",
+            "title": "Role"
+          },
+          "is_active": {
+            "type": "boolean",
+            "title": "Is Active"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "username",
+          "role",
+          "is_active"
+        ],
+        "title": "UserResponse"
+      },
+      "ValidatedIntent": {
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/IntentCategory"
+          },
+          "raw_prompt": {
+            "type": "string",
+            "title": "Raw Prompt"
+          },
+          "detected_language": {
+            "$ref": "#/components/schemas/LanguageMode"
+          },
+          "target_duration_seconds": {
+            "type": "integer",
+            "title": "Target Duration Seconds",
+            "default": 45
+          },
+          "project_type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProjectType"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "extracted_topic": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Extracted Topic"
+          },
+          "clarification_needed": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clarification Needed"
+          },
+          "confidence": {
+            "type": "number",
+            "title": "Confidence",
+            "default": 1.0
+          }
+        },
+        "type": "object",
+        "required": [
+          "category",
+          "raw_prompt",
+          "detected_language"
+        ],
+        "title": "ValidatedIntent"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      },
+      "VideoCategory": {
+        "type": "string",
+        "enum": [
+          "GAMING",
+          "TECHNOLOGY",
+          "MOVIES_FILMS",
+          "PODCASTS_INTERVIEWS",
+          "SPORTS",
+          "EDUCATION",
+          "TRAVEL_VLOGS",
+          "ANIMATION",
+          "COOKING",
+          "COMEDY",
+          "HORROR_MYSTERY",
+          "GENERAL_ENTERTAINMENT"
+        ],
+        "title": "VideoCategory"
+      },
+      "VideoCategoryAnalysis": {
+        "properties": {
+          "primary_category": {
+            "$ref": "#/components/schemas/VideoCategory"
+          },
+          "secondary_category": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VideoCategory"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "overall_confidence": {
+            "type": "number",
+            "title": "Overall Confidence"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/CategoryEvidence"
+            },
+            "type": "array",
+            "title": "Evidence"
+          },
+          "is_owner_override": {
+            "type": "boolean",
+            "title": "Is Owner Override",
+            "default": false
+          },
+          "scoring_profile_applied": {
+            "type": "string",
+            "title": "Scoring Profile Applied"
+          }
+        },
+        "type": "object",
+        "required": [
+          "primary_category",
+          "overall_confidence",
+          "evidence",
+          "scoring_profile_applied"
+        ],
+        "title": "VideoCategoryAnalysis"
+      },
+      "WordResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "word": {
+            "type": "string",
+            "title": "Word"
+          },
+          "start_time": {
+            "type": "number",
+            "title": "Start Time"
+          },
+          "end_time": {
+            "type": "number",
+            "title": "End Time"
+          },
+          "confidence": {
+            "type": "number",
+            "title": "Confidence"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "word",
+          "start_time",
+          "end_time",
+          "confidence"
+        ],
+        "title": "WordResponse"
+      }
+    },
+    "securitySchemes": {
+      "BridgeBearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "cr_bridge_*",
+        "description": "Cryptographically verified Bearer token issued by Creator OS Owner."
+      },
+      "OAuth2AuthorizationCode": {
+        "type": "oauth2",
+        "description": "OAuth 2.1 authorization code flow for remote AI clients.",
+        "flows": {
+          "authorizationCode": {
+            "authorizationUrl": "/api/v1/bridge/oauth/authorize",
+            "tokenUrl": "/api/v1/bridge/oauth/token",
+            "scopes": {
+              "bridge:status:read": "Read project status and checkpoints",
+              "bridge:docs:read": "Read whitelisted documentation",
+              "bridge:tasks:read": "Read task queue and details",
+              "bridge:tasks:create": "Create task proposals",
+              "bridge:tasks:claim": "Claim tasks with worker lease",
+              "bridge:evidence:submit": "Submit commit and test evidence",
+              "bridge:review:submit": "Submit strategic AI reviews"
+            }
+          }
+        }
+      }
+    }
+  },
+  "security": [
+    {
+      "BridgeBearerAuth": []
+    }
+  ]
+}

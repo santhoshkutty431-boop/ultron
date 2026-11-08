@@ -7,6 +7,7 @@ from fastapi.responses import JSONResponse
 from backend.app.api.v1.endpoints import (
     approval,
     auth,
+    bridge,
     creative,
     creator_brain,
     devices,
@@ -26,8 +27,28 @@ from backend.app.core.logging import get_logger, set_correlation_id
 from backend.app.db.models import Base
 from backend.app.db.migrations import run_sqlite_migrations
 from backend.app.db.session import engine
+from backend.app.modules.bridge.mcp_adapter import create_bridge_mcp_server
+from mcp.server.transport_security import TransportSecuritySettings
 
 logger = get_logger("creator_os.api")
+
+# Official MCP Streamable HTTP Server Setup
+bridge_mcp_server = create_bridge_mcp_server()
+bridge_mcp_security = TransportSecuritySettings(
+    enable_dns_rebinding_protection=True,
+    allowed_hosts=[
+        "127.0.0.1:*",
+        "localhost:*",
+        "testserver",
+        "127.0.0.1",
+        "localhost",
+        "*",
+    ],
+)
+bridge_mcp_app = bridge_mcp_server.streamable_http_app(
+    streamable_http_path="/",
+    transport_security=bridge_mcp_security,
+)
 
 
 @asynccontextmanager
@@ -38,8 +59,13 @@ async def lifespan(app: FastAPI):
     run_sqlite_migrations(engine)
     os.makedirs(settings.LOCAL_STORAGE_DIR, exist_ok=True)
     logger.info(f"Local media storage initialized at {settings.LOCAL_STORAGE_DIR}")
-    yield
+    sm = bridge_mcp_server.session_manager
+    sm._has_started = False
+    async with sm.run():
+        yield
     logger.info("Shutting down CREATOR OS Backend Application...")
+
+
 
 
 app = FastAPI(
@@ -99,6 +125,11 @@ app.include_router(devices.router, prefix=f"{settings.API_PREFIX}/devices", tags
 app.include_router(creator_brain.router, prefix=settings.API_PREFIX)
 app.include_router(monitoring.router, prefix=settings.API_PREFIX)
 app.include_router(system.router, prefix=settings.API_PREFIX)
+app.include_router(bridge.router, prefix=f"{settings.API_PREFIX}/bridge")
+
+# Mount Official MCP Streamable HTTP Application
+app.mount("/mcp", bridge_mcp_app)
+
 
 
 @app.get("/")
