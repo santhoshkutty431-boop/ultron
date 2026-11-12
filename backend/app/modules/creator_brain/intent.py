@@ -55,24 +55,30 @@ class IntentParser:
         topic = prompt
         clarification = None
 
-        ep_match = re.search(r"\b(?:continue|resume|அடுத்த)?\s*(?:episode|ep|எபிசோட்)\s*(\d+)", lower)
-        if ep_match or "continue episode" in lower:
+        ep_match = re.search(r"\b(?:continue|resume|அடுத்த)?\s*(?:the\s+)?(?:episode|ep|series|எபிசோட்)\s*(\d*)", lower)
+        if (ep_match and (ep_match.group(1) or "continue" in lower or "resume" in lower)) or "continue episode" in lower or "continue the series" in lower:
             category = IntentCategory.CONTINUE_EPISODE
             proj_type = ProjectType.ORIGINAL_CREATION
-            if ep_match:
+            if ep_match and ep_match.group(1):
                 topic = f"Episode {int(ep_match.group(1)):02d}"
+            else:
+                topic = "Continue Series"
         elif any(w in lower for w in ["today's content", "todays content", "today content", "இன்றைய உள்ளடக்கம்", "இன்றைய கன்டென்ட்"]):
             category = IntentCategory.PREPARE_DAILY_CONTENT
             proj_type = ProjectType.ORIGINAL_CREATION
             topic = "Daily Content Preparation"
-        elif any(w in lower for w in ["new original series", "new series", "create a series", "புதிய தொடர்"]):
+        elif any(w in lower for w in ["make something entertaining", "entertaining", "surprise me with a new idea", "surprise me", "think of something better", "something better"]):
+            category = IntentCategory.CREATE_ENTERTAINMENT_CONCEPT
+            proj_type = ProjectType.ORIGINAL_CREATION
+            topic = "Entertaining Concept Discovery"
+        elif any(w in lower for w in ["start a mystery story", "start a mystery", "new original series", "new series", "create a series", "create an original series", "create a complete season", "start a series", "புதிய தொடர்"]):
             category = IntentCategory.CREATE_SERIES
             proj_type = ProjectType.ORIGINAL_CREATION
         elif any(w in lower for w in ["pending reels", "pending reel", "show pending", "draft reels"]):
             category = IntentCategory.SHOW_PENDING_REELS
         elif any(w in lower for w in ["comments that need my attention", "audience comments", "need my attention", "respond to comments", "audience inbox", "கருத்துகள்"]):
             category = IntentCategory.AUDIENCE_COMMENTS
-        elif any(w in lower for w in ["last 10 reels", "reels performance", "analyse my", "analyze my", "performed better", "reels analytics"]):
+        elif any(w in lower for w in ["improve my channel", "improve channel", "last 10 reels", "reels performance", "analyse my", "analyze my", "performed better", "reels analytics"]):
             category = IntentCategory.ANALYZE_REELS
         elif any(w in lower for w in ["publish", "upload", "approve", "வெளியிடு", "அனுமதி"]):
             category = IntentCategory.REQUEST_APPROVAL

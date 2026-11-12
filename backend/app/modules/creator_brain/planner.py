@@ -212,6 +212,41 @@ class TaskPlanner:
                     estimated_cost=0.00
                 )
             ]
+        elif intent.category == IntentCategory.CREATE_ENTERTAINMENT_CONCEPT:
+            steps = [
+                PlanStep(
+                    id="step-1",
+                    name="Autonomous Showrunner Concept Discovery",
+                    tool_name="discover_entertainment_concept",
+                    parameters={"direction": intent.extracted_topic},
+                    dependencies=[],
+                    estimated_cost=0.00
+                ),
+                PlanStep(
+                    id="step-2",
+                    name="Complete Screenplay Formulation",
+                    tool_name="write_complete_screenplay",
+                    parameters={"language": intent.detected_language.value},
+                    dependencies=["step-1"],
+                    estimated_cost=0.00
+                ),
+                PlanStep(
+                    id="step-3",
+                    name="Internal Creative Critic Review",
+                    tool_name="evaluate_screenplay_critic",
+                    parameters={},
+                    dependencies=["step-2"],
+                    estimated_cost=0.00
+                ),
+                PlanStep(
+                    id="step-4",
+                    name="Stage in Approval Center (AWAITING_REVIEW)",
+                    tool_name="stage_for_approval",
+                    parameters={"requires_owner_review": True},
+                    dependencies=["step-3"],
+                    estimated_cost=0.00
+                )
+            ]
         elif intent.category == IntentCategory.CREATE_SERIES:
             steps = [
                 PlanStep(

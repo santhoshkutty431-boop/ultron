@@ -29,11 +29,13 @@ from backend.app.db.models import (
     CharacterBible,
     ClueTracker,
     CreatorPlan,
+    CriticReview,
     EditDecisionList,
     Episode,
     Project,
     PublishingJob,
     RenderVersion,
+    Script,
     SocialAccount,
     SocialAnalyticsRecord,
     StoryUniverse,
@@ -399,3 +401,59 @@ def test_creator_brain_handle_commands(db_session):
     assert r5.status == "COMPLETED"
     assert r5.intent.category == IntentCategory.ANALYZE_REELS
     assert "insights" in r5.data
+
+
+# ==============================================================================
+# 10. JARVIS-LEVEL SHOWRUNNER: SCREENPLAY-FIRST & ENTERTAINMENT INITIATIVE
+# ==============================================================================
+
+def test_screenplay_first_and_critic_review_persistence(db_session):
+    project = db_session.query(Project).first()
+    svc = EpisodeContinuityService(db_session)
+
+    res = svc.continue_episode(project_id=project.id, episode_number=9)
+    assert res["action"] == "EPISODE_CONTINUED_AND_STAGED"
+    assert "screenplay" in res
+    assert "script_review" in res
+
+    # Verify Script was saved in database
+    script = db_session.query(Script).filter(Script.id == res["screenplay"]["script_id"]).first()
+    assert script is not None
+    assert script.status == "APPROVED_SCRIPT"
+    assert script.scene_count == 3
+    assert len(script.dialogue_json) == 3
+
+    # Verify CriticReview was saved in database
+    review = db_session.query(CriticReview).filter(CriticReview.id == res["script_review"]["review_id"]).first()
+    assert review is not None
+    assert review.target_type == "SCRIPT"
+    assert review.verdict == "APPROVED_FOR_REVIEW"
+    assert review.overall_score >= 80.0
+
+    # Verify ApprovalRequest links directly to the critic review
+    approval = db_session.query(ApprovalRequest).filter(ApprovalRequest.id == res["social_reel_draft"]["approval_id"]).first()
+    assert approval.critic_review_id == review.id
+
+
+def test_autonomous_showrunner_make_something_entertaining(db_session):
+    project = db_session.query(Project).first()
+    brain = CreatorBrainHandler(db_session)
+
+    # Prompt: "Make something entertaining"
+    resp = brain.handle_command(IntentRequest(project_id=project.id, prompt="Make something entertaining"))
+    assert resp.status == "COMPLETED"
+    assert resp.intent.category == IntentCategory.CREATE_ENTERTAINMENT_CONCEPT
+    assert resp.data["action"] == "ENTERTAINING_EPISODE_CREATED"
+    assert "screenplay" in resp.data
+    assert "script_review" in resp.data
+
+
+def test_autonomous_showrunner_continue_series_auto_resolution(db_session):
+    project = db_session.query(Project).first()
+    brain = CreatorBrainHandler(db_session)
+
+    # Prompt without explicit episode number: "Continue the series"
+    resp = brain.handle_command(IntentRequest(project_id=project.id, prompt="Continue the series"))
+    assert resp.status == "COMPLETED"
+    assert resp.intent.category == IntentCategory.CONTINUE_EPISODE
+    assert resp.data is not None

@@ -89,7 +89,13 @@ class CreatorBrainHandler:
             ep_match = re.search(r"(\d+)", validated_intent.extracted_topic or "")
             if not ep_match:
                 ep_match = re.search(r"\b(?:episode|ep|எபிசோட்)\s*(\d+)", request.prompt.lower())
-            ep_num = int(ep_match.group(1)) if ep_match else 8
+            if ep_match:
+                ep_num = int(ep_match.group(1))
+            else:
+                from backend.app.db.models import Episode, StoryUniverse
+                u = self.db.query(StoryUniverse).filter(StoryUniverse.project_id == project_id).first()
+                latest_ep = self.db.query(Episode).filter(Episode.universe_id == u.id).order_by(Episode.episode_number.desc()).first() if u else None
+                ep_num = (latest_ep.episode_number + 1) if latest_ep else 8
 
             svc = EpisodeContinuityService(self.db)
             res = svc.continue_episode(project_id, ep_num, request.prompt)
@@ -103,6 +109,31 @@ class CreatorBrainHandler:
                 task_name="continue_episode",
                 status="SUCCESS",
                 details={"episode_number": ep_num, "result": res}
+            )
+            return CreatorCommandResponse(
+                trace_id=tracer.trace_id,
+                intent=validated_intent,
+                plan=plan,
+                status="COMPLETED",
+                message=res["message"],
+                is_configured=True,
+                missing_configurations=[],
+                data=res,
+            )
+
+        elif validated_intent.category == IntentCategory.CREATE_ENTERTAINMENT_CONCEPT:
+            svc = EpisodeContinuityService(self.db)
+            res = svc.make_something_entertaining(project_id, request.prompt)
+            for s in plan.steps:
+                s.status = StepStatus.COMPLETED
+            plan.status = StepStatus.COMPLETED
+            db_plan.status = "COMPLETED"
+            db_plan.steps = [s.model_dump(mode="json") for s in plan.steps]
+            self.db.commit()
+            tracer.record(
+                task_name="make_something_entertaining",
+                status="SUCCESS",
+                details={"result": res}
             )
             return CreatorCommandResponse(
                 trace_id=tracer.trace_id,
