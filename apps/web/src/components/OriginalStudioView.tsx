@@ -20,6 +20,7 @@ import {
   Wand2,
 } from "lucide-react";
 import type { Project } from "@creator-os/shared-types";
+import AutopilotMissionPanel from "./AutopilotMissionPanel";
 
 interface Universe {
   id: string;
@@ -71,7 +72,7 @@ export default function OriginalStudioView({ projects }: OriginalStudioProps) {
     projects.length > 0 ? projects[0].id : ""
   );
 
-  const [activeTab, setActiveTab] = useState<"pipeline" | "universe" | "concepts">("pipeline");
+  const [activeTab, setActiveTab] = useState<"autopilot" | "pipeline" | "universe" | "concepts">("autopilot");
 
   // Production Execution States
   const [promptDirection, setPromptDirection] = useState<string>(
@@ -161,24 +162,9 @@ export default function OriginalStudioView({ projects }: OriginalStudioProps) {
     setPipelineError(null);
     setPipelineResult(null);
     setPipelineProgress(10);
-    setPipelineStage("Discovering premise and generating 4 creative treatments...");
+    setPipelineStage("Executing production pipeline on CREATOR OS backend...");
 
     try {
-      setTimeout(() => {
-        setPipelineProgress(35);
-        setPipelineStage("Designing emotional arc across 18 psychology-informed states...");
-      }, 800);
-
-      setTimeout(() => {
-        setPipelineProgress(55);
-        setPipelineStage("Writing bilingual dialogue and generating character expression sheets...");
-      }, 1600);
-
-      setTimeout(() => {
-        setPipelineProgress(75);
-        setPipelineStage("Compiling animated scenes and rendering 9:16 cut via FFmpeg...");
-      }, 2500);
-
       const res = await fetch("/api/v1/creative/production/start-animation", {
         method: "POST",
         headers: {
@@ -270,7 +256,19 @@ export default function OriginalStudioView({ projects }: OriginalStudioProps) {
       </div>
 
       {/* Tabs */}
-      <div className="flex items-center gap-2 border-b border-surface-800 pb-3">
+      <div className="flex flex-wrap items-center gap-2 border-b border-surface-800 pb-3">
+        <button
+          onClick={() => setActiveTab("autopilot")}
+          className={`px-4 py-2 text-xs font-semibold rounded-lg transition-colors flex items-center gap-2 ${
+            activeTab === "autopilot"
+              ? "bg-brand-500 text-white"
+              : "bg-surface-850 text-surface-400 hover:text-white"
+          }`}
+        >
+          <Sparkles className="w-3.5 h-3.5" />
+          Autopilot Missions (Flow & FFmpeg)
+        </button>
+
         <button
           onClick={() => setActiveTab("pipeline")}
           className={`px-4 py-2 text-xs font-semibold rounded-lg transition-colors flex items-center gap-2 ${
@@ -280,7 +278,7 @@ export default function OriginalStudioView({ projects }: OriginalStudioProps) {
           }`}
         >
           <Play className="w-3.5 h-3.5" />
-          Autonomous Production Pipeline
+          Classic Animation Pipeline
         </button>
 
         <button
@@ -307,6 +305,11 @@ export default function OriginalStudioView({ projects }: OriginalStudioProps) {
           Creative Concepts ({concepts.length})
         </button>
       </div>
+
+      {/* Tab 0: Unified Autopilot Missions */}
+      {activeTab === "autopilot" && (
+        <AutopilotMissionPanel projectId={selectedProjectId} />
+      )}
 
       {/* Tab 1: Autonomous Production Pipeline */}
       {activeTab === "pipeline" && (

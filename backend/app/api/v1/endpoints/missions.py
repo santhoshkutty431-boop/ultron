@@ -1,5 +1,7 @@
+from pathlib import Path
 from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -373,6 +375,28 @@ def assemble_mission_video(
         raise HTTPException(status_code=404, detail=str(exc))
 
 
+@router.get("/{mission_id}/export-zip")
+def download_mission_export_zip(
+    mission_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_owner),
+):
+    svc = ProductionMissionService(db)
+    try:
+        mission = svc.get_mission(mission_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    _assert_project_owner(db, mission.project_id, current_user.id)
+    if not mission.final_export_path or not Path(mission.final_export_path).is_file():
+        raise HTTPException(status_code=404, detail="Manual export ZIP package not yet generated for this mission.")
+    zip_path = Path(mission.final_export_path)
+    return FileResponse(
+        path=str(zip_path),
+        filename=zip_path.name,
+        media_type="application/zip",
+    )
+
+
 @router.post("/{mission_id}/complete", response_model=Dict[str, Any])
 def complete_mission(
     mission_id: str,
@@ -389,3 +413,25 @@ def complete_mission(
         raise HTTPException(status_code=409, detail=str(exc))
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
+
+
+@router.get("/{mission_id}/export-zip")
+def download_mission_export_zip(
+    mission_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_owner),
+):
+    svc = ProductionMissionService(db)
+    try:
+        mission = svc.get_mission(mission_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    _assert_project_owner(db, mission.project_id, current_user.id)
+    if not mission.final_export_path or not Path(mission.final_export_path).is_file():
+        raise HTTPException(status_code=404, detail="Manual export ZIP package not yet generated for this mission.")
+    zip_path = Path(mission.final_export_path)
+    return FileResponse(
+        path=str(zip_path),
+        filename=zip_path.name,
+        media_type="application/zip",
+    )

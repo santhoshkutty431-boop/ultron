@@ -563,7 +563,7 @@ class MultiSceneAssembler:
             )
 
             # Extract poster thumbnail into the immutable version directory
-            final_mp4_path = Path(published["mp4_path"])
+            final_mp4_path = self.version_manager.storage._resolve_safe_path(published["storage_path"])
             thumb_path = final_mp4_path.parent / "thumbnail.png"
             thumb_time = min(max(0.2, total_duration * 0.25), max(0.2, total_duration - 0.1))
             thumb_cmd = [
@@ -578,6 +578,8 @@ class MultiSceneAssembler:
                 str(thumb_path),
             ]
             subprocess.run(thumb_cmd, capture_output=True, text=True, check=False, timeout=60)
+            published["mp4_path"] = str(final_mp4_path)
+            published["qa_report"] = qa_report.model_dump(mode="json")
             published["thumbnail_path"] = str(thumb_path) if thumb_path.is_file() else None
             published["scene_timings"] = scene_timings
             published["voiceover_modes"] = snapshot["voiceover_modes"]

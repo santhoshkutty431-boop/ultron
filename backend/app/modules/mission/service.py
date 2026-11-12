@@ -1023,7 +1023,7 @@ class ProductionMissionService:
         render_version = RenderVersion(
             edl_id=edl.id,
             version_number=rendered["version_number"],
-            storage_path=rendered["mp4_path"],
+            storage_path=rendered["storage_path"],
             sha256_hash=qa_dict["sha256_hash"],
             file_size_bytes=qa_dict["file_size_bytes"],
             duration_seconds=qa_dict["duration_seconds"],
