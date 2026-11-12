@@ -39,6 +39,17 @@ class Settings(BaseSettings):
     S3_REGION: str = "us-east-1"
     LOCAL_STORAGE_DIR: str = str(Path(__file__).resolve().parents[3] / "storage")
 
+    @property
+    def STORAGE_LOCAL_ROOT(self) -> str:
+        """Backward-compatible alias for LOCAL_STORAGE_DIR."""
+        return self.LOCAL_STORAGE_DIR
+
+    # Local Whisper / Faster-Whisper configuration (CPU-safe defaults)
+    LOCAL_WHISPER_MODEL: str = "base"
+    LOCAL_WHISPER_DEVICE: str = "cpu"
+    LOCAL_WHISPER_COMPUTE_TYPE: str = "int8"
+    LOCAL_WHISPER_CPU_THREADS: int = 4
+
     # Security & Keys
     SESSION_SECRET: str = "creator_os_default_insecure_dev_session_secret_change_me_32b"
     SECRET_ENCRYPTION_KEY: str = "creator_os_encryption_key_32bytes_sample_dev!"

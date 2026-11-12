@@ -24,19 +24,29 @@ async def run_worker(
     temporal_address: Optional[str] = None,
     namespace: Optional[str] = None,
     task_queue: Optional[str] = None,
-    max_workers: int = 4,
+    max_workers: int = 2,
+    max_concurrent_activities: int = 2,
 ) -> None:
     """Connects to Temporal and runs the Creator OS worker until cancelled."""
     os.chdir(str(REPO_ROOT))
 
     from backend.app.core.config import settings
     from backend.app.core.logging import get_logger
+    from backend.app.db.migrations import run_sqlite_migrations
+    from backend.app.db.models import Base
+    from backend.app.db.session import engine
     from workers.activities.media_activities import (
         extract_audio_stream_activity,
         extract_ffprobe_metadata_activity,
         generate_proxy_video_activity,
         generate_waveform_data_activity,
         validate_media_checksum_activity,
+    )
+    from workers.activities.production_activities import (
+        execute_animation_prep_activity,
+        execute_export_package_activity,
+        execute_highlight_generation_activity,
+        execute_media_transcription_activity,
     )
     from workers.activities.publishing_activities import (
         execute_platform_upload_activity,
@@ -48,8 +58,18 @@ async def run_worker(
         prepare_render_subtitles_activity,
     )
     from workers.workflows.media_ingestion import MediaIngestionWorkflow
+    from workers.workflows.production_workflows import (
+        AnimationProductionWorkflow,
+        ExportPackageWorkflow,
+        HighlightGenerationWorkflow,
+        MediaTranscriptionWorkflow,
+    )
     from workers.workflows.publishing_workflow import SocialPublishingWorkflow
     from workers.workflows.rendering_workflow import ClipRenderingWorkflow
+
+    # Ensure schema & WAL/busy_timeout migrations are applied before polling
+    Base.metadata.create_all(bind=engine)
+    run_sqlite_migrations(engine)
 
     logger = get_logger("creator_os.temporal_worker")
     target_address = temporal_address or settings.TEMPORAL_ADDRESS
@@ -68,7 +88,11 @@ async def run_worker(
             task_queue=target_queue,
             workflows=[
                 MediaIngestionWorkflow,
+                MediaTranscriptionWorkflow,
+                HighlightGenerationWorkflow,
                 ClipRenderingWorkflow,
+                AnimationProductionWorkflow,
+                ExportPackageWorkflow,
                 SocialPublishingWorkflow,
             ],
             activities=[
@@ -77,13 +101,18 @@ async def run_worker(
                 extract_audio_stream_activity,
                 generate_proxy_video_activity,
                 generate_waveform_data_activity,
+                execute_media_transcription_activity,
+                execute_highlight_generation_activity,
                 prepare_render_subtitles_activity,
                 execute_ffmpeg_render_activity,
+                execute_animation_prep_activity,
+                execute_export_package_activity,
                 validate_publishing_prerequisites_activity,
                 reconcile_remote_publishing_state_activity,
                 execute_platform_upload_activity,
             ],
             activity_executor=executor,
+            max_concurrent_activities=max_concurrent_activities,
         )
         logger.info(f"Creator OS Temporal worker polling task queue '{target_queue}'.")
         await worker.run()

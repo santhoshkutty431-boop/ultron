@@ -65,13 +65,19 @@ class UpdateSegmentRequest(BaseModel):
     end_time: Optional[float] = None
 
 
-@router.post("/transcribe/{media_id}", response_model=TranscriptResponse, status_code=status.HTTP_201_CREATED)
+@router.post("/transcribe/{media_id}", response_model=Any, status_code=status.HTTP_201_CREATED)
 def transcribe_media(
     media_id: str,
     payload: Optional[TranscriptionRequest] = None,
+    async_workflow: Optional[bool] = None,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_owner),
 ):
+    from fastapi.responses import JSONResponse
+    from backend.app.core.config import settings
+    from backend.app.modules.transcription.pipeline_service import TranscriptionPipelineService
+    from backend.app.modules.workflows.temporal_client import TemporalUnavailableError
+
     media = db.query(SourceMedia).filter(SourceMedia.id == media_id).first()
     if not media:
         raise HTTPException(status_code=404, detail="Source media not found")
@@ -80,80 +86,48 @@ def transcribe_media(
     if not project or project.owner_id != current_user.id:
         raise HTTPException(status_code=403, detail="Forbidden: You do not own this project.")
 
-    storage = get_storage_driver()
-
-    # Look for extracted clean audio asset or fall back to source video
-    audio_asset = (
-        db.query(MediaAsset)
-        .filter(MediaAsset.source_media_id == media.id, MediaAsset.asset_type == "AUDIO_TRACK")
-        .first()
-    )
-    if audio_asset:
-        target_path = storage.get_file_path(audio_asset.storage_path)
-    else:
-        target_path = storage.get_file_path(media.storage_path)
-
-    provider = get_transcription_provider()
     lang = payload.language if payload else None
     prompt = payload.prompt if payload else None
 
+    db_url = str(getattr(getattr(db, "bind", None), "url", "") or "")
+    is_in_memory_test = ":memory:" in db_url or settings.APP_ENV == "testing"
+    use_temporal = bool(async_workflow) if async_workflow is not None else (not is_in_memory_test)
+
+    svc = TranscriptionPipelineService(db)
     try:
-        result = provider.transcribe(target_path, language=lang, prompt=prompt)
+        if use_temporal:
+            res = svc.start_transcription(
+                media_id=media.id,
+                language=lang,
+                prompt=prompt,
+                trigger_workflow=True,
+                require_temporal=True,
+            )
+            return JSONResponse(status_code=status.HTTP_202_ACCEPTED, content=res)
+
+        svc.execute_transcription_sync(
+            media_id=media.id,
+            language=lang,
+            prompt=prompt,
+        )
+        return get_transcript(media_id=media.id, db=db, current_user=current_user)
     except TranscriptionNotConfiguredError as e:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"Transcription provider not configured: {str(e)}"
+            detail=f"Transcription provider not configured: {str(e)}",
+        )
+    except TemporalUnavailableError as te:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"{te.error_code}: {str(te)}",
         )
     except TranscriptionProviderError as e:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=f"Transcription provider execution error: {str(e)}"
+            detail=f"Transcription provider execution error: {str(e)}",
         )
-
-    # Persist in DB
-    transcript = Transcript(
-        source_media_id=media.id,
-        project_id=project.id,
-        language=result.language,
-        detected_language=result.detected_language,
-        duration_seconds=result.duration_seconds,
-        full_text=result.full_text,
-        status="COMPLETED",
-        provider_name=result.provider_name,
-        model_id=result.model_id,
-    )
-    db.add(transcript)
-    db.flush()
-
-    # Persist segments & words
-    for seg_schema in result.segments:
-        seg = TranscriptSegment(
-            transcript_id=transcript.id,
-            segment_index=seg_schema.segment_index,
-            start_time=seg_schema.start_time,
-            end_time=seg_schema.end_time,
-            text=seg_schema.text,
-            language=seg_schema.language,
-            confidence=seg_schema.confidence,
-            speaker_id=seg_schema.speaker_id,
-        )
-        db.add(seg)
-        db.flush()
-
-        for w_schema in seg_schema.words:
-            w = TranscriptWord(
-                segment_id=seg.id,
-                word=w_schema.word,
-                start_time=w_schema.start_time,
-                end_time=w_schema.end_time,
-                confidence=w_schema.confidence,
-            )
-            db.add(w)
-
-    db.commit()
-    db.refresh(transcript)
-
-    return get_transcript(media_id=media.id, db=db, current_user=current_user)
+    except FileNotFoundError as fnf:
+        raise HTTPException(status_code=404, detail=str(fnf))
 
 
 @router.get("/{media_id}", response_model=TranscriptResponse)

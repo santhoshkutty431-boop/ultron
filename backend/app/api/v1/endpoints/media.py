@@ -556,6 +556,49 @@ def cancel_upload_session(
     return {"status": "CANCELLED", "session_id": session.id, "message": "Upload cancelled and temporary files removed."}
 
 
+class LocalImportRequest(BaseModel):
+    project_id: str
+    file_path: str
+    trigger_workflow: bool = True
+
+
+@router.post("/import-local", status_code=status.HTTP_202_ACCEPTED)
+def import_local_media_endpoint(
+    payload: LocalImportRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_owner),
+):
+    """Safely imports an allowlisted local video file via shared MediaIngestionService."""
+    from backend.app.modules.bridge.exceptions import AccessDeniedError
+    from backend.app.modules.media.ingestion_service import MediaIngestionService
+    from backend.app.modules.workflows.temporal_client import TemporalUnavailableError
+
+    project = db.query(Project).filter(Project.id == payload.project_id).first()
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found")
+    if project.owner_id != current_user.id:
+        raise HTTPException(status_code=403, detail="Forbidden: You do not own this project.")
+
+    db_url = str(getattr(getattr(db, "bind", None), "url", "") or "")
+    require_temporal = payload.trigger_workflow and (":memory:" not in db_url and settings.APP_ENV != "testing")
+
+    try:
+        return MediaIngestionService(db).import_local_media(
+            project_id=payload.project_id,
+            file_path=payload.file_path,
+            trigger_workflow=payload.trigger_workflow,
+            require_temporal=require_temporal,
+        )
+    except AccessDeniedError as ade:
+        raise HTTPException(status_code=403, detail=str(ade))
+    except FileNotFoundError as fnf:
+        raise HTTPException(status_code=404, detail=str(fnf))
+    except TemporalUnavailableError as te:
+        raise HTTPException(status_code=503, detail=f"{te.error_code}: {str(te)}")
+    except ValueError as ve:
+        raise HTTPException(status_code=400, detail=str(ve))
+
+
 @router.get("/projects/{project_id}", response_model=List[SourceMediaResponse])
 def list_project_media(
     project_id: str,

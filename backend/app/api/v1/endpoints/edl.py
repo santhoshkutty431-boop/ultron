@@ -99,54 +99,46 @@ def create_edl(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_owner),
 ):
-    project = db.query(Project).filter(Project.id == payload.project_id).first()
-    if not project or project.owner_id != current_user.id:
-        raise HTTPException(status_code=403, detail="Forbidden: You do not own this project.")
+    from backend.app.modules.edl.service import EDLService
 
-    media = db.query(SourceMedia).filter(SourceMedia.id == payload.source_media_id).first()
-    if not media or media.project_id != project.id:
-        raise HTTPException(status_code=404, detail="Source media not found in this project.")
-
-    if payload.start_time >= payload.end_time:
-        raise HTTPException(status_code=400, detail="start_time must be strictly less than end_time.")
-
-    duration = round(payload.end_time - payload.start_time, 2)
-
-    edl = EditDecisionList(
-        project_id=project.id,
-        source_media_id=media.id,
-        highlight_candidate_id=payload.highlight_candidate_id,
-        title=payload.title,
-        start_time=payload.start_time,
-        end_time=payload.end_time,
-        duration_seconds=duration,
-        target_aspect_ratio=payload.target_aspect_ratio,
-        target_resolution=payload.target_resolution,
-        crop_x=payload.crop_x,
-        crop_y=payload.crop_y,
-        crop_width=payload.crop_width,
-        crop_height=payload.crop_height,
-        subtitle_enabled=payload.subtitle_enabled,
-        subtitle_font_name=payload.subtitle_font_name,
-        subtitle_font_size=payload.subtitle_font_size,
-        subtitle_primary_color=payload.subtitle_primary_color,
-        subtitle_outline_color=payload.subtitle_outline_color,
-        subtitle_word_highlight=payload.subtitle_word_highlight,
-        subtitle_margin_v=payload.subtitle_margin_v,
-        audio_volume=payload.audio_volume,
-        audio_normalize=payload.audio_normalize,
-        audio_ducking=payload.audio_ducking,
-        audio_fade_in=payload.audio_fade_in,
-        audio_fade_out=payload.audio_fade_out,
-        background_music_asset_id=payload.background_music_asset_id,
-        background_music_volume=payload.background_music_volume,
-        current_version=0
-    )
-    db.add(edl)
-    db.commit()
-    db.refresh(edl)
-
-    return _to_edl_response(edl)
+    svc = EDLService(db)
+    try:
+        edl = svc.create_edl(
+            project_id=payload.project_id,
+            source_media_id=payload.source_media_id,
+            highlight_candidate_id=payload.highlight_candidate_id,
+            title=payload.title,
+            start_time=payload.start_time,
+            end_time=payload.end_time,
+            target_aspect_ratio=payload.target_aspect_ratio,
+            target_resolution=payload.target_resolution,
+            crop_x=payload.crop_x,
+            crop_y=payload.crop_y,
+            crop_width=payload.crop_width,
+            crop_height=payload.crop_height,
+            subtitle_enabled=payload.subtitle_enabled,
+            subtitle_font_name=payload.subtitle_font_name,
+            subtitle_font_size=payload.subtitle_font_size,
+            subtitle_primary_color=payload.subtitle_primary_color,
+            subtitle_outline_color=payload.subtitle_outline_color,
+            subtitle_word_highlight=payload.subtitle_word_highlight,
+            subtitle_margin_v=payload.subtitle_margin_v,
+            audio_volume=payload.audio_volume,
+            audio_normalize=payload.audio_normalize,
+            audio_ducking=payload.audio_ducking,
+            audio_fade_in=payload.audio_fade_in,
+            audio_fade_out=payload.audio_fade_out,
+            background_music_asset_id=payload.background_music_asset_id,
+            background_music_volume=payload.background_music_volume,
+            owner_id=current_user.id,
+        )
+        return _to_edl_response(edl)
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc))
+    except ValueError as exc:
+        msg = str(exc)
+        code = 404 if "not found" in msg.lower() or "belong" in msg.lower() else 400
+        raise HTTPException(status_code=code, detail=msg)
 
 
 @router.get("/{edl_id}", response_model=EDLResponse)

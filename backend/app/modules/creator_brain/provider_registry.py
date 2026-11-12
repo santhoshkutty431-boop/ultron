@@ -29,10 +29,16 @@ class ProviderRegistry:
                 "default_model": "gpt-4o",
             },
             "transcription": {
-                "name": settings.TRANSCRIPTION_PROVIDER or "Unconfigured Whisper Provider",
+                "name": settings.TRANSCRIPTION_PROVIDER or "Local Whisper / API Provider",
                 "api_key": settings.TRANSCRIPTION_API_KEY,
                 "capability": "SPEECH_TO_TEXT",
-                "default_model": "whisper-1",
+                "default_model": getattr(settings, "LOCAL_WHISPER_MODEL", "base"),
+            },
+            "local_whisper": {
+                "name": "Local Faster-Whisper (CPU INT8) / Whisper CLI",
+                "api_key": "LOCAL_WHISPER",
+                "capability": "LOCAL_SPEECH_TO_TEXT",
+                "default_model": getattr(settings, "LOCAL_WHISPER_MODEL", "base"),
             },
             "image": {
                 "name": settings.IMAGE_PROVIDER or "Unconfigured Image Provider",
@@ -106,6 +112,25 @@ class ProviderRegistry:
                 error_details=None if probe["reachable"] else f"Temporal server not running at {probe['address']}",
                 is_running=probe["reachable"],
                 runtime_status=probe["status"],
+            )
+
+        if api_key == "LOCAL_WHISPER":
+            from backend.app.modules.transcription.adapters.local_whisper import (
+                LocalWhisperTranscriptionAdapter,
+            )
+
+            lw = LocalWhisperTranscriptionAdapter()
+            configured = lw.is_configured()
+            return ProviderStatus(
+                name=info["name"],
+                capability=info["capability"],
+                is_configured=configured,
+                model_id=info["default_model"] if configured else None,
+                status_label="CONFIGURED_AND_VERIFIED" if configured else "NOT_CONFIGURED",
+                missing_fields=[] if configured else ["faster-whisper (or whisper CLI)"],
+                error_details=None if configured else "Local faster-whisper/whisper runtime not installed",
+                is_running=configured,
+                runtime_status=lw.backend_runtime.upper() if configured else "NOT_INSTALLED",
             )
 
         if not api_key or not api_key.strip():

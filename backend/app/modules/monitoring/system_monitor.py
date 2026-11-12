@@ -365,12 +365,20 @@ class SystemMonitor:
         return stuck_items
 
     def get_workflow_overview(self, db: Optional[Session] = None, limit: int = 20) -> Dict[str, Any]:
-        """Returns live Temporal status, stuck workflow checks, and recent persisted jobs/traces."""
+        """Returns live Temporal + worker poller status, stuck workflow checks, and recent persisted jobs/traces."""
         session = db or self.db
         temporal = self.check_temporal_health()
+        try:
+            from backend.app.modules.workflows.temporal_client import TemporalWorkflowService
+
+            temporal_details = TemporalWorkflowService().probe_connectivity(check_worker=True)
+        except Exception as exc:
+            temporal_details = {**temporal.details, "worker_online": False, "probe_error": str(exc)}
+
         stuck = self.detect_stuck_workflows(session)
 
         prod_jobs: List[Dict[str, Any]] = []
+        render_jobs: List[Dict[str, Any]] = []
         pub_jobs: List[Dict[str, Any]] = []
         traces: List[Dict[str, Any]] = []
 
@@ -379,9 +387,30 @@ class SystemMonitor:
                 prod_jobs.append({
                     "id": pj.id,
                     "project_id": pj.project_id,
+                    "pipeline_type": getattr(pj, "pipeline_type", None),
                     "status": pj.status,
-                    "current_stage": getattr(pj, "current_stage", None),
+                    "current_step": getattr(pj, "current_step", None),
+                    "progress_percent": getattr(pj, "progress_percent", 0),
+                    "temporal_workflow_id": getattr(pj, "temporal_workflow_id", None),
+                    "temporal_run_id": getattr(pj, "temporal_run_id", None),
+                    "heartbeat_at": pj.heartbeat_at.isoformat() if getattr(pj, "heartbeat_at", None) else None,
+                    "heartbeat_detail": getattr(pj, "heartbeat_detail", None),
+                    "attempt_count": getattr(pj, "attempt_count", 0),
+                    "error_code": getattr(pj, "error_code", None),
                     "created_at": pj.created_at.isoformat() if pj.created_at else None,
+                })
+            for rj in session.query(RenderJob).order_by(desc(RenderJob.created_at)).limit(limit).all():
+                render_jobs.append({
+                    "id": rj.id,
+                    "edl_id": rj.edl_id,
+                    "version_number": rj.version_number,
+                    "status": rj.status,
+                    "stage": rj.stage,
+                    "progress_percent": rj.progress_percent,
+                    "temporal_workflow_id": getattr(rj, "temporal_workflow_id", None),
+                    "heartbeat_at": rj.heartbeat_at.isoformat() if getattr(rj, "heartbeat_at", None) else None,
+                    "heartbeat_detail": getattr(rj, "heartbeat_detail", None),
+                    "created_at": rj.created_at.isoformat() if rj.created_at else None,
                 })
             for pub in session.query(PublishingJob).order_by(desc(PublishingJob.created_at)).limit(limit).all():
                 pub_jobs.append({
@@ -402,10 +431,11 @@ class SystemMonitor:
                 })
 
         return {
-            "temporal": temporal.to_dict(),
+            "temporal": {**temporal.to_dict(), "details": temporal_details},
             "stuck_workflows_count": len(stuck),
             "stuck_workflows": stuck,
             "recent_production_jobs": prod_jobs,
+            "recent_render_jobs": render_jobs,
             "recent_publishing_jobs": pub_jobs,
             "recent_execution_traces": traces,
         }

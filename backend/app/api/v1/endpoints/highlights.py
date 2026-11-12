@@ -51,12 +51,18 @@ class UpdateCandidateRequest(BaseModel):
     title: Optional[str] = None
 
 
-@router.post("/generate/{media_id}", response_model=List[HighlightCandidateResponse])
+@router.post("/generate/{media_id}", response_model=Any)
 def generate_highlights(
     media_id: str,
+    async_workflow: Optional[bool] = None,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_owner),
 ):
+    from fastapi.responses import JSONResponse
+    from backend.app.core.config import settings
+    from backend.app.modules.highlights.service import HighlightService
+    from backend.app.modules.workflows.temporal_client import TemporalUnavailableError
+
     media = db.query(SourceMedia).filter(SourceMedia.id == media_id).first()
     if not media:
         raise HTTPException(status_code=404, detail="Source media not found")
@@ -65,94 +71,34 @@ def generate_highlights(
     if not project or project.owner_id != current_user.id:
         raise HTTPException(status_code=403, detail="Forbidden: You do not own this media.")
 
-    transcript_record = (
-        db.query(Transcript)
-        .filter(Transcript.source_media_id == media.id)
-        .order_by(Transcript.created_at.desc())
-        .first()
-    )
-    if not transcript_record:
-        raise HTTPException(
-            status_code=400,
-            detail="Cannot generate highlights: media has not been transcribed yet. Run /api/v1/transcripts/transcribe first."
-        )
+    db_url = str(getattr(getattr(db, "bind", None), "url", "") or "")
+    is_in_memory_test = ":memory:" in db_url or settings.APP_ENV == "testing"
+    use_temporal = bool(async_workflow) if async_workflow is not None else (not is_in_memory_test)
 
-    # Convert DB transcript to schema
-    segments_schema = []
-    for s in transcript_record.segments:
-        words_schema = [
-            TranscriptWordSchema(
-                word=w.word,
-                start_time=w.start_time,
-                end_time=w.end_time,
-                confidence=w.confidence,
-            )
-            for w in s.words
-        ]
-        segments_schema.append(
-            TranscriptSegmentSchema(
-                segment_index=s.segment_index,
-                start_time=s.start_time,
-                end_time=s.end_time,
-                text=s.text,
-                language=s.language,
-                confidence=s.confidence,
-                speaker_id=s.speaker_id,
-                words=words_schema,
-            )
-        )
-
-    t_result = TranscriptResult(
-        language=transcript_record.language,
-        detected_language=transcript_record.detected_language,
-        duration_seconds=transcript_record.duration_seconds,
-        full_text=transcript_record.full_text,
-        segments=segments_schema,
-        provider_name=transcript_record.provider_name,
-        model_id=transcript_record.model_id,
-    )
-
-    # Scene boundary detection
-    storage = get_storage_driver()
-    video_path = storage.get_file_path(media.storage_path)
-    detector = SceneDetector()
+    svc = HighlightService(db)
     try:
-        scene_cuts = detector.detect_scenes(video_path)
-    except Exception:
-        scene_cuts = []
+        if use_temporal:
+            res = svc.start_highlight_generation(
+                media_id=media.id,
+                min_duration=15.0,
+                max_duration=60.0,
+                trigger_workflow=True,
+                require_temporal=True,
+            )
+            return JSONResponse(status_code=status.HTTP_202_ACCEPTED, content=res)
 
-    # Highlight Candidate Scoring
-    engine = HighlightScoringEngine(min_duration=15.0, max_duration=60.0)
-    candidates = engine.generate_candidates(t_result, scene_cuts)
-
-    # Clean up previous candidate highlights for this media
-    db.query(HighlightCandidate).filter(HighlightCandidate.source_media_id == media.id).delete()
-
-    created_records = []
-    for cand in candidates:
-        rec = HighlightCandidate(
-            source_media_id=media.id,
-            project_id=project.id,
-            title=cand.title,
-            start_time=cand.start_time,
-            end_time=cand.end_time,
-            duration_seconds=cand.duration_seconds,
-            category=cand.category,
-            overall_score=cand.overall_score,
-            hook_score=cand.hook_score,
-            retention_score=cand.retention_score,
-            flow_score=cand.flow_score,
-            explanation=cand.explanation,
-            transcript_excerpt=cand.transcript_excerpt,
-            status="CANDIDATE",
-            metadata_json=cand.metadata_json,
+        created_records = svc.execute_highlight_generation_sync(
+            media_id=media.id,
+            min_duration=15.0,
+            max_duration=60.0,
         )
-        db.add(rec)
-        created_records.append(rec)
-
-    db.commit()
-    for r in created_records:
-        db.refresh(r)
+    except TemporalUnavailableError as te:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"{te.error_code}: {str(te)}",
+        )
+    except ValueError as ve:
+        raise HTTPException(status_code=400, detail=str(ve))
 
     return [
         HighlightCandidateResponse(

@@ -32,7 +32,12 @@ class AnimationProductionEngine:
 
     def __init__(self, db: Session, base_storage_dir: Optional[str] = None):
         self.db = db
-        self.storage_dir = Path(base_storage_dir or settings.STORAGE_LOCAL_ROOT).resolve()
+        self.storage_dir = Path(base_storage_dir or settings.LOCAL_STORAGE_DIR).resolve()
+
+    @staticmethod
+    def _resolve_ffmpeg() -> str:
+        import shutil
+        return shutil.which("ffmpeg") or "ffmpeg"
 
     def generate_character_asset(
         self,
@@ -161,7 +166,7 @@ class AnimationProductionEngine:
         # Use local FFmpeg to generate an animated video with subtle zoom motion and synthesized tone
         # Zoompan filter produces genuine 2D camera movement across the scene
         ffmpeg_cmd = [
-            "ffmpeg",
+            self._resolve_ffmpeg(),
             "-y",
             "-loop", "1",
             "-i", str(input_image),

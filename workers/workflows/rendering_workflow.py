@@ -26,7 +26,7 @@ class ClipRenderingWorkflow:
             initial_interval=timedelta(seconds=2),
             backoff_coefficient=2.0,
             maximum_interval=timedelta(seconds=20),
-            maximum_attempts=2,
+            maximum_attempts=3,
         )
 
         # Step 1: Subtitle preparation
@@ -34,6 +34,7 @@ class ClipRenderingWorkflow:
             prepare_render_subtitles_activity,
             input_payload,
             start_to_close_timeout=timedelta(minutes=2),
+            heartbeat_timeout=timedelta(seconds=45),
             retry_policy=retry_policy,
         )
 
@@ -45,7 +46,8 @@ class ClipRenderingWorkflow:
         render_res = await workflow.execute_activity(
             execute_ffmpeg_render_activity,
             payload_with_sub,
-            start_to_close_timeout=timedelta(minutes=10),
+            start_to_close_timeout=timedelta(minutes=15),
+            heartbeat_timeout=timedelta(seconds=45),
             retry_policy=retry_policy,
         )
 

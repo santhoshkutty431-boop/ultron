@@ -4,13 +4,14 @@ from backend.app.modules.creator_brain.provider_registry import ProviderRegistry
 def test_all_seven_provider_capabilities():
     registry = ProviderRegistry()
     statuses = registry.list_all_statuses()
-    assert len(statuses) == 7
+    assert len(statuses) == 8
 
     status_map = {s.capability: s for s in statuses}
 
     # Core required capabilities present
     assert "TEXT_AND_PLANNING" in status_map
     assert "SPEECH_TO_TEXT" in status_map
+    assert "LOCAL_SPEECH_TO_TEXT" in status_map
     assert "IMAGE_GENERATION" in status_map
     assert "VIDEO_GENERATION" in status_map
     assert "VOICE_SYNTHESIS" in status_map
@@ -38,7 +39,7 @@ def test_provider_health_check_endpoint(client):
     res = client.get("/api/v1/brain/providers", headers={"X-Session-Token": token})
     assert res.status_code == 200
     providers = res.json()
-    assert len(providers) == 7
+    assert len(providers) == 8
 
     # Verify no fake active state reported for unconfigured providers
     for p in providers:

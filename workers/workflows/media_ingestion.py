@@ -38,6 +38,7 @@ class MediaIngestionWorkflow:
             validate_media_checksum_activity,
             input_payload,
             start_to_close_timeout=timedelta(minutes=2),
+            heartbeat_timeout=timedelta(seconds=45),
             retry_policy=retry_policy,
         )
 
@@ -46,6 +47,7 @@ class MediaIngestionWorkflow:
             extract_ffprobe_metadata_activity,
             input_payload,
             start_to_close_timeout=timedelta(minutes=1),
+            heartbeat_timeout=timedelta(seconds=30),
             retry_policy=retry_policy,
         )
 
@@ -54,6 +56,7 @@ class MediaIngestionWorkflow:
             extract_audio_stream_activity,
             input_payload,
             start_to_close_timeout=timedelta(minutes=5),
+            heartbeat_timeout=timedelta(seconds=45),
             retry_policy=retry_policy,
         )
 
@@ -62,6 +65,7 @@ class MediaIngestionWorkflow:
             generate_proxy_video_activity,
             input_payload,
             start_to_close_timeout=timedelta(minutes=5),
+            heartbeat_timeout=timedelta(seconds=45),
             retry_policy=retry_policy,
         )
 
@@ -70,6 +74,7 @@ class MediaIngestionWorkflow:
             generate_waveform_data_activity,
             input_payload,
             start_to_close_timeout=timedelta(minutes=2),
+            heartbeat_timeout=timedelta(seconds=45),
             retry_policy=retry_policy,
         )
 

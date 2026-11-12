@@ -162,7 +162,16 @@ ROLE_DEFAULT_SCOPES: Dict[str, List[str]] = {
         "operator:health:read",
         "operator:providers:read",
         "operator:projects:read",
+        "operator:projects:write",
+        "operator:media:write",
+        "operator:transcription:write",
+        "operator:highlights:write",
+        "operator:edl:write",
         "operator:render:read",
+        "operator:render:write",
+        "operator:animation:write",
+        "operator:export:write",
+        "operator:approval:request",
         "operator:workflows:read",
         "operator:logs:read",
         "operator:diagnostics:read",
@@ -409,13 +418,13 @@ class CreatorBridgeService:
             pass
 
         # Parse test inventory dynamically
-        total_tests = 1063
+        total_tests = 1095
         inv_path = ROOT_DIR / "docs" / "TEST_INVENTORY_AUDIT.md"
         if inv_path.exists():
             try:
                 import re
                 inv_text = inv_path.read_text(encoding="utf-8")
-                m = re.search(r"Total Unique Node IDs:\s*\*?(\d+)\*?", inv_text)
+                m = re.search(r"Total Unique Node IDs:[^\d]*(\d+)", inv_text)
                 if m:
                     total_tests = int(m.group(1))
             except Exception:
@@ -436,7 +445,7 @@ class CreatorBridgeService:
 
         pending_approvals = (
             self.db.query(ApprovalRequest)
-            .filter(ApprovalRequest.status == "PENDING")
+            .filter(ApprovalRequest.status.in_(["AWAITING_REVIEW", "NEEDS_REVISION"]))
             .count()
         )
 

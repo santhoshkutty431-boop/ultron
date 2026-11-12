@@ -416,7 +416,8 @@ class ApprovalService:
         db: Session,
         approval_id: str,
         actor_id: Optional[str] = None,
-        actor_role: str = "OWNER"
+        actor_role: str = "OWNER",
+        preserve_review_state: bool = False,
     ) -> PublishingPackage:
         """
         Generates an authentic ZIP export package containing:
@@ -543,7 +544,7 @@ class ApprovalService:
         )
         db.add(package)
 
-        if approval.status in ("APPROVED", "AWAITING_REVIEW"):
+        if not preserve_review_state and approval.status in ("APPROVED", "AWAITING_REVIEW"):
             approval.status = "EXPORT_READY"
 
         self._record_audit_log(

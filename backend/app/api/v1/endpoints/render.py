@@ -53,12 +53,17 @@ class RenderVersionResponse(BaseModel):
     created_at: str
 
 
-@router.post("/start/{edl_id}", response_model=RenderJobResponse, status_code=status.HTTP_202_ACCEPTED)
+@router.post("/start/{edl_id}", response_model=Any, status_code=status.HTTP_202_ACCEPTED)
 def start_render_job(
     edl_id: str,
+    async_workflow: Optional[bool] = None,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_owner),
 ):
+    from backend.app.core.config import settings
+    from backend.app.modules.rendering.job_service import RenderJobService
+    from backend.app.modules.workflows.temporal_client import TemporalUnavailableError
+
     edl = db.query(EditDecisionList).filter(EditDecisionList.id == edl_id).first()
     if not edl:
         raise HTTPException(status_code=404, detail="EDL not found.")
@@ -67,27 +72,45 @@ def start_render_job(
     if not project or project.owner_id != current_user.id:
         raise HTTPException(status_code=403, detail="Forbidden: You do not own this EDL.")
 
-    # Determine next version number
-    next_version = edl.current_version + 1
+    db_url = str(getattr(getattr(db, "bind", None), "url", "") or "")
+    is_in_memory_test = ":memory:" in db_url or settings.APP_ENV == "testing"
+    use_temporal = bool(async_workflow) if async_workflow is not None else (not is_in_memory_test)
 
+    if use_temporal:
+        try:
+            return RenderJobService(db).enqueue_render(
+                edl_id=edl.id,
+                owner_id=current_user.id,
+                require_temporal=True,
+            )
+        except TemporalUnavailableError as te:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail=f"{te.error_code}: {str(te)}",
+            )
+        except PermissionError as pe:
+            raise HTTPException(status_code=403, detail=str(pe))
+        except ValueError as ve:
+            raise HTTPException(status_code=404, detail=str(ve))
+
+    # Isolated in-memory unit-test path only (StaticPool SQLite cannot be accessed by external worker process)
+    next_version = edl.current_version + 1
     job = RenderJob(
         edl_id=edl.id,
         version_number=next_version,
         status="RENDERING",
         stage="PREPARE_SUBTITLES",
-        progress_percent=10
+        progress_percent=10,
     )
     db.add(job)
     db.commit()
     db.refresh(job)
 
-    # Execute durable render activities
     payload = {
         "edl_id": edl.id,
         "job_id": job.id,
         "version_number": next_version,
     }
-
     try:
         sub_res = prepare_render_subtitles_activity(payload, db=db)
         payload["subtitle_ass_path"] = sub_res.get("subtitle_ass_path")
@@ -96,10 +119,9 @@ def start_render_job(
         job.progress_percent = 40
         db.commit()
 
-        render_res = execute_ffmpeg_render_activity(payload, db=db)
+        execute_ffmpeg_render_activity(payload, db=db)
         db.refresh(job)
         return _to_job_response(job)
-
     except Exception as e:
         db.refresh(job)
         raise HTTPException(status_code=500, detail=f"Render execution failed: {str(e)}")

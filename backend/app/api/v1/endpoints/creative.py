@@ -315,25 +315,47 @@ def get_trend_intelligence(
 # -------------------------------------------------------------------------
 # Autonomous Production Pipeline (Workflow A)
 # -------------------------------------------------------------------------
-@router.post("/production/start-animation", response_model=ProductionPipelineResult)
+@router.post("/production/start-animation", response_model=Any)
 def start_animation_pipeline(
     payload: StartAnimationPipelineRequest,
+    require_temporal: Optional[bool] = None,
     current_user: User = Depends(get_current_owner),
     db: Session = Depends(get_db),
 ):
+    from fastapi.responses import JSONResponse
+    from backend.app.core.config import settings
+    from backend.app.modules.animation.prep_service import AnimationPrepService
+    from backend.app.modules.workflows.temporal_client import TemporalUnavailableError
+
     proj = db.query(Project).filter(Project.id == payload.project_id).first()
     if not proj:
         raise HTTPException(status_code=404, detail="Project not found")
 
-    manager = AutonomousProductionManager(db)
+    db_url = str(getattr(getattr(db, "bind", None), "url", "") or "")
+    is_in_memory_test = ":memory:" in db_url or settings.APP_ENV == "testing"
+    use_temporal = bool(require_temporal) if require_temporal is not None else (not is_in_memory_test)
+    svc = AnimationPrepService(db)
     try:
-        result = manager.execute_original_animation_pipeline(
+        if use_temporal:
+            queued = svc.start_animation_prep(
+                project_id=payload.project_id,
+                creative_direction=payload.creative_direction,
+                language=payload.language,
+                budget_limit_usd=payload.budget_limit_usd,
+                trigger_workflow=True,
+                require_temporal=True,
+            )
+            return JSONResponse(status_code=status.HTTP_202_ACCEPTED, content=queued)
+
+        manager = AutonomousProductionManager(db)
+        return manager.execute_original_animation_pipeline(
             project_id=payload.project_id,
             creative_direction=payload.creative_direction,
             language=payload.language,
             budget_limit_usd=payload.budget_limit_usd,
         )
-        return result
+    except TemporalUnavailableError as te:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=f"{te.error_code}: {te}")
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Animation production pipeline failed: {str(e)}")
 

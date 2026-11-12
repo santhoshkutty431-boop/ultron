@@ -66,7 +66,7 @@ class AutonomousProductionManager:
 
     def __init__(self, db: Session, base_storage_dir: Optional[str] = None):
         self.db = db
-        self.storage_dir = Path(base_storage_dir or settings.STORAGE_LOCAL_ROOT).resolve()
+        self.storage_dir = Path(base_storage_dir or settings.LOCAL_STORAGE_DIR).resolve()
 
         # Wire all sub-services
         self.trend_service = TrendIntelligenceService(db)

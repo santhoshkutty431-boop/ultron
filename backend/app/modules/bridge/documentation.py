@@ -217,6 +217,15 @@ class SafeMediaDirectoryRegistry:
             f"Access denied: '{requested_path}' is outside the allowlisted media directories."
         )
 
+    def resolve_allowed_file(self, requested_path: str) -> Path:
+        """Validates that a local file path resides inside an allowlisted directory and is a regular file."""
+        if not requested_path or not str(requested_path).strip():
+            raise AccessDeniedError("Media file path cannot be empty.")
+        resolved = self.resolve_allowed_dir(requested_path)
+        if not resolved.exists() or not resolved.is_file():
+            raise FileNotFoundError(f"Media file not found: {resolved}")
+        return resolved
+
     def list_allowed_roots(self) -> List[Dict[str, Any]]:
         return [
             {
@@ -226,7 +235,12 @@ class SafeMediaDirectoryRegistry:
             for root in self.allowed_roots
         ]
 
-    def list_media_files(self, directory: Optional[str] = None, limit: int = 50) -> Dict[str, Any]:
+    def list_media_files(
+        self,
+        directory: Optional[str] = None,
+        limit: int = 50,
+        media_only: bool = True,
+    ) -> Dict[str, Any]:
         target_dir = self.resolve_allowed_dir(directory)
         clamped_limit = max(1, min(int(limit), 200))
         if not target_dir.exists() or not target_dir.is_dir():
@@ -243,11 +257,12 @@ class SafeMediaDirectoryRegistry:
                 continue
             if entry.name.startswith(".") or entry.name.lower() in SENSITIVE_FILENAMES:
                 continue
-            if entry.suffix.lower() not in ALLOWED_MEDIA_EXTENSIONS:
+            if media_only and entry.suffix.lower() not in ALLOWED_MEDIA_EXTENSIONS:
                 continue
             st = entry.stat()
             files.append({
                 "name": entry.name,
+                "full_path": str(entry.resolve()),
                 "relative_path": entry.relative_to(target_dir).as_posix(),
                 "extension": entry.suffix.lower(),
                 "size_bytes": st.st_size,
@@ -259,6 +274,7 @@ class SafeMediaDirectoryRegistry:
         return {
             "directory": str(target_dir),
             "exists": True,
+            "media_only": media_only,
             "allowed_roots": self.list_allowed_roots(),
             "count": len(files),
             "files": files,

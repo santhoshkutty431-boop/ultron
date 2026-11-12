@@ -101,12 +101,18 @@ def provision_operator(
                 try:
                     auth_client, auth_tok = service.authenticate_token(existing_raw)
                     if auth_client.id == client.id:
-                        token_action = "reused"
+                        expected_scopes = list(ROLE_DEFAULT_SCOPES[BridgeClientRole.OPERATOR.value])
+                        if list(auth_tok.scopes or []) != expected_scopes:
+                            auth_tok.scopes = expected_scopes
+                            db.commit()
+                            token_action = "reused_scopes_synced"
+                        else:
+                            token_action = "reused"
                         token_prefix_redacted = f"{auth_tok.token_prefix}****"
                 except BridgeError:
                     token_action = "regenerated"
 
-        if token_action != "reused":
+        if token_action not in ("reused", "reused_scopes_synced"):
             tok_record, raw_secret = service.create_client_token(
                 client.id,
                 BridgeTokenCreateRequest(

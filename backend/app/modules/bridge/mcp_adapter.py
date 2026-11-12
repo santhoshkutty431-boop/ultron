@@ -3,7 +3,7 @@ CREATOR OS — Official Unified Operator MCP Server (mcp==2.3.0)
 Exposes the unified 'creator-os-operator' MCP server via the official Model Context Protocol SDK (MCPServer):
   - Stdio transport for local Antigravity operator connection.
   - Streamable HTTP transport for remote clients.
-  - Preserves all 12 Creator Bridge coordination tools alongside read-only platform operator tools.
+  - Preserves all 12 Creator Bridge coordination tools alongside 21 platform operator tools (33 total).
   - Delegates 100% of business logic directly to CreatorBridgeService and shared domain services.
 """
 
@@ -56,10 +56,23 @@ from backend.app.modules.bridge.schemas import (
     BridgeTaskPriority,
     BridgeTaskStatus,
 )
+from backend.app.modules.animation.prep_service import AnimationPrepService
 from backend.app.modules.bridge.service import CreatorBridgeService
+from backend.app.modules.edl.service import EDLService
+from backend.app.modules.highlights.service import HighlightService
+from backend.app.modules.media.ingestion_service import MediaIngestionService
 from backend.app.modules.monitoring.system_monitor import SystemMonitor
 from backend.app.modules.projects.service import ProjectService
 from backend.app.modules.rendering.job_service import RenderJobService
+from backend.app.modules.transcription.pipeline_service import (
+    TranscriptionNotConfiguredError,
+    TranscriptionPipelineService,
+)
+from backend.app.modules.workflows.temporal_client import (
+    TemporalUnavailableError,
+    TemporalWorkflowService,
+)
+from workers.activities.production_activities import execute_export_package_activity
 
 
 def _read_token_from_file(path_value: str) -> Optional[str]:
@@ -139,35 +152,66 @@ def create_bridge_mcp_server(
         finally:
             db.close()
 
-    def execute_operator_read(
+    def _execute_operator_tool(
         *,
         tool_name: str,
         required_scope: str,
         action_name: str,
         resource_type: str,
         handler: Callable[[CreatorBridgeService, BridgeClient, BridgeClientToken], Any],
+        allowed_roles: Optional[Tuple[str, ...]] = None,
         resource_id: Optional[str] = None,
         audit_details: Optional[Dict[str, Any]] = None,
         auth_token: Optional[str] = None,
         ctx: Optional[Context] = None,
     ) -> str:
-        """Shared auth, RBAC, domain delegation, error mapping, and audit wrapper for operator tools."""
+        """Shared auth, RBAC, role guard, domain delegation, error mapping, and audit wrapper."""
         with open_service() as service:
             client, token = resolve_auth_context(service, auth_token, ctx)
             try:
+                if allowed_roles is not None and client.client_role not in allowed_roles:
+                    raise AccessDeniedError(
+                        f"Role '{client.client_role}' is not authorized to execute '{tool_name}'."
+                    )
                 service.check_permission(client, token, required_scope)
                 payload = handler(service, client, token)
+                resolved_resource_id = resource_id
+                if not resolved_resource_id and isinstance(payload, dict):
+                    resolved_resource_id = (
+                        payload.get("id")
+                        or payload.get("media_id")
+                        or payload.get("source_media_id")
+                        or payload.get("production_job_id")
+                        or payload.get("render_version_id")
+                        or payload.get("approval_id")
+                    )
                 service.log_audit(
                     client_id=client.id,
                     client_role=client.client_role,
                     action=action_name,
                     resource_type=resource_type,
-                    resource_id=resource_id,
+                    resource_id=resolved_resource_id,
                     details=audit_details or {"tool": tool_name},
                 )
                 return json.dumps(payload, indent=2)
-            except (BridgeError, ValueError) as e:
+            except (
+                BridgeError,
+                ValueError,
+                FileNotFoundError,
+                PermissionError,
+                TemporalUnavailableError,
+                TranscriptionNotConfiguredError,
+            ) as e:
                 raise ToolError(f"{tool_name} failed: {str(e)}")
+
+    def execute_operator_read(**kwargs) -> str:
+        return _execute_operator_tool(allowed_roles=None, **kwargs)
+
+    def execute_operator_write(**kwargs) -> str:
+        return _execute_operator_tool(
+            allowed_roles=("OPERATOR", "IMPLEMENTER", "OWNER"),
+            **kwargs,
+        )
 
     @server.tool(
         name="bridge_get_project_status",
@@ -640,6 +684,7 @@ def create_bridge_mcp_server(
     )
     async def operator_list_creator_projects(
         status: Optional[str] = None,
+        project_type: Optional[str] = None,
         limit: int = 50,
         auth_token: Optional[str] = None,
         ctx: Optional[Context] = None,
@@ -649,9 +694,13 @@ def create_bridge_mcp_server(
             required_scope="operator:projects:read",
             action_name="OPERATOR_PROJECTS_READ",
             resource_type="CREATOR_PROJECT",
-            audit_details={"status": status, "limit": limit},
+            audit_details={"status": status, "project_type": project_type, "limit": limit},
             handler=lambda service, client, token: {
-                "projects": ProjectService(service.db).list_projects_summary(status=status, limit=limit)
+                "projects": ProjectService(service.db).list_projects_summary(
+                    status=status,
+                    project_type=project_type,
+                    limit=limit,
+                )
             },
             auth_token=auth_token,
             ctx=ctx,
@@ -687,23 +736,28 @@ def create_bridge_mcp_server(
 
     @server.tool(
         name="operator_get_workflow_status",
-        description="Inspects Temporal server reachability, task queue status, and recent durable workflow executions.",
+        description="Inspects Temporal server reachability, active workers, recent durable executions, or a specific Temporal workflow_id.",
     )
     async def operator_get_workflow_status(
+        workflow_id: Optional[str] = None,
         limit: int = 20,
         auth_token: Optional[str] = None,
         ctx: Optional[Context] = None,
     ) -> str:
+        def _handler(service, client, token):
+            overview = SystemMonitor(service.db).get_workflow_overview(service.db, limit=limit)
+            if workflow_id:
+                overview["workflow_execution"] = TemporalWorkflowService().describe_workflow(workflow_id)
+            return overview
+
         return execute_operator_read(
             tool_name="operator_get_workflow_status",
             required_scope="operator:workflows:read",
             action_name="OPERATOR_WORKFLOWS_READ",
             resource_type="TEMPORAL_WORKFLOW",
-            audit_details={"limit": limit},
-            handler=lambda service, client, token: SystemMonitor(service.db).get_workflow_overview(
-                service.db,
-                limit=limit,
-            ),
+            resource_id=workflow_id,
+            audit_details={"workflow_id": workflow_id, "limit": limit},
+            handler=_handler,
             auth_token=auth_token,
             ctx=ctx,
         )
@@ -781,6 +835,7 @@ def create_bridge_mcp_server(
     async def operator_list_allowed_media(
         directory: Optional[str] = None,
         limit: int = 50,
+        media_only: bool = True,
         auth_token: Optional[str] = None,
         ctx: Optional[Context] = None,
     ) -> str:
@@ -789,10 +844,366 @@ def create_bridge_mcp_server(
             required_scope="operator:fs:read",
             action_name="OPERATOR_MEDIA_DIR_LIST",
             resource_type="ALLOWED_MEDIA_DIR",
-            audit_details={"directory": directory, "limit": limit},
+            audit_details={"directory": directory, "limit": limit, "media_only": media_only},
             handler=lambda service, client, token: SafeMediaDirectoryRegistry().list_media_files(
                 directory=directory,
                 limit=limit,
+                media_only=media_only,
+            ),
+            auth_token=auth_token,
+            ctx=ctx,
+        )
+
+    # =========================================================================
+    # STAGE 3B CREATOR PRODUCTION OPERATOR TOOLS (Shared Domain Services)
+    # =========================================================================
+
+    @server.tool(
+        name="operator_create_project",
+        description="Creates a new Creator OS production project (LONG_TO_SHORTS or ORIGINAL_CREATION) with default settings.",
+    )
+    async def operator_create_project(
+        name: str,
+        project_type: str = "LONG_TO_SHORTS",
+        language: str = "ta-en",
+        description: Optional[str] = None,
+        target_duration_seconds: int = 45,
+        target_aspect_ratio: str = "9:16",
+        burned_captions: bool = True,
+        auth_token: Optional[str] = None,
+        ctx: Optional[Context] = None,
+    ) -> str:
+        return execute_operator_write(
+            tool_name="operator_create_project",
+            required_scope="operator:projects:write",
+            action_name="OPERATOR_PROJECT_CREATED",
+            resource_type="CREATOR_PROJECT",
+            audit_details={
+                "name": name,
+                "project_type": project_type,
+                "language": language,
+                "target_aspect_ratio": target_aspect_ratio,
+            },
+            handler=lambda service, client, token: ProjectService(service.db).create_project(
+                name=name,
+                project_type=project_type,
+                description=description,
+                language=language,
+                target_duration_seconds=target_duration_seconds,
+                target_aspect_ratio=target_aspect_ratio,
+                burned_captions=burned_captions,
+                bootstrap_local_owner=True,
+            ),
+            auth_token=auth_token,
+            ctx=ctx,
+        )
+
+    @server.tool(
+        name="operator_import_local_media",
+        description="Safely imports a video/audio file from an allowlisted directory into a Creator OS project with SHA-256 deduplication, FFprobe validation, and durable MediaIngestionWorkflow dispatch.",
+    )
+    async def operator_import_local_media(
+        project_id: str,
+        file_path: str,
+        require_temporal: bool = True,
+        require_worker: bool = False,
+        auth_token: Optional[str] = None,
+        ctx: Optional[Context] = None,
+    ) -> str:
+        return execute_operator_write(
+            tool_name="operator_import_local_media",
+            required_scope="operator:media:write",
+            action_name="OPERATOR_LOCAL_MEDIA_IMPORTED",
+            resource_type="SOURCE_MEDIA",
+            audit_details={"project_id": project_id, "file_path": file_path},
+            handler=lambda service, client, token: MediaIngestionService(service.db).import_local_media(
+                project_id=project_id,
+                file_path=file_path,
+                trigger_workflow=True,
+                require_temporal=require_temporal,
+                require_worker=require_worker,
+            ),
+            auth_token=auth_token,
+            ctx=ctx,
+        )
+
+    @server.tool(
+        name="operator_transcribe_media",
+        description="Enqueues durable speech transcription (Local CPU Whisper or configured provider) for a SourceMedia record.",
+    )
+    async def operator_transcribe_media(
+        media_id: str,
+        language: Optional[str] = None,
+        prompt: Optional[str] = None,
+        model_size: Optional[str] = None,
+        force: bool = False,
+        require_temporal: bool = True,
+        require_worker: bool = False,
+        auth_token: Optional[str] = None,
+        ctx: Optional[Context] = None,
+    ) -> str:
+        return execute_operator_write(
+            tool_name="operator_transcribe_media",
+            required_scope="operator:transcription:write",
+            action_name="OPERATOR_TRANSCRIPTION_STARTED",
+            resource_type="SOURCE_MEDIA",
+            resource_id=media_id,
+            audit_details={"media_id": media_id, "language": language, "model_size": model_size, "force": force},
+            handler=lambda service, client, token: TranscriptionPipelineService(service.db).start_transcription(
+                media_id=media_id,
+                language=language,
+                prompt=prompt,
+                model_size=model_size,
+                force=force,
+                trigger_workflow=True,
+                require_temporal=require_temporal,
+                require_worker=require_worker,
+            ),
+            auth_token=auth_token,
+            ctx=ctx,
+        )
+
+    @server.tool(
+        name="operator_generate_highlights",
+        description="Enqueues durable HighlightGenerationWorkflow for a transcribed SourceMedia file.",
+    )
+    async def operator_generate_highlights(
+        media_id: str,
+        min_duration: float = 15.0,
+        max_duration: float = 60.0,
+        top_n: int = 5,
+        require_temporal: bool = True,
+        require_worker: bool = False,
+        auth_token: Optional[str] = None,
+        ctx: Optional[Context] = None,
+    ) -> str:
+        return execute_operator_write(
+            tool_name="operator_generate_highlights",
+            required_scope="operator:highlights:write",
+            action_name="OPERATOR_HIGHLIGHTS_STARTED",
+            resource_type="SOURCE_MEDIA",
+            resource_id=media_id,
+            audit_details={"media_id": media_id, "min_duration": min_duration, "max_duration": max_duration, "top_n": top_n},
+            handler=lambda service, client, token: HighlightService(service.db).start_highlight_generation(
+                media_id=media_id,
+                min_duration=min_duration,
+                max_duration=max_duration,
+                top_n=top_n,
+                trigger_workflow=True,
+                require_temporal=require_temporal,
+                require_worker=require_worker,
+            ),
+            auth_token=auth_token,
+            ctx=ctx,
+        )
+
+    @server.tool(
+        name="operator_create_edl",
+        description="Creates an EditDecisionList timeline linking project, source media, optional highlight candidate, trim range, and vertical/horizontal aspect ratio.",
+    )
+    async def operator_create_edl(
+        project_id: str,
+        source_media_id: str,
+        highlight_candidate_id: Optional[str] = None,
+        title: Optional[str] = None,
+        start_time: Optional[float] = None,
+        end_time: Optional[float] = None,
+        target_aspect_ratio: str = "9:16",
+        target_resolution: Optional[str] = None,
+        subtitle_enabled: bool = True,
+        auth_token: Optional[str] = None,
+        ctx: Optional[Context] = None,
+    ) -> str:
+        def _handler(service, client, token):
+            svc = EDLService(service.db)
+            edl = svc.create_edl(
+                project_id=project_id,
+                source_media_id=source_media_id,
+                highlight_candidate_id=highlight_candidate_id,
+                title=title,
+                start_time=start_time,
+                end_time=end_time,
+                target_aspect_ratio=target_aspect_ratio,
+                target_resolution=target_resolution,
+                subtitle_enabled=subtitle_enabled,
+            )
+            return svc.serialize(edl)
+
+        return execute_operator_write(
+            tool_name="operator_create_edl",
+            required_scope="operator:edl:write",
+            action_name="OPERATOR_EDL_CREATED",
+            resource_type="EDIT_DECISION_LIST",
+            audit_details={
+                "project_id": project_id,
+                "source_media_id": source_media_id,
+                "target_aspect_ratio": target_aspect_ratio,
+            },
+            handler=_handler,
+            auth_token=auth_token,
+            ctx=ctx,
+        )
+
+    @server.tool(
+        name="operator_start_render",
+        description="Starts a durable ClipRenderingWorkflow in Temporal for an EDL with anti-duplicate active render protection.",
+    )
+    async def operator_start_render(
+        edl_id: str,
+        require_temporal: bool = True,
+        require_worker: bool = False,
+        auth_token: Optional[str] = None,
+        ctx: Optional[Context] = None,
+    ) -> str:
+        return execute_operator_write(
+            tool_name="operator_start_render",
+            required_scope="operator:render:write",
+            action_name="OPERATOR_RENDER_STARTED",
+            resource_type="RENDER_JOB",
+            audit_details={"edl_id": edl_id},
+            handler=lambda service, client, token: RenderJobService(service.db).enqueue_render(
+                edl_id=edl_id,
+                require_temporal=require_temporal,
+                require_worker=require_worker,
+            ),
+            auth_token=auth_token,
+            ctx=ctx,
+        )
+
+    @server.tool(
+        name="operator_check_render_qa",
+        description="Runs FFprobe technical QA and SHA-256 bitstream integrity verification on a rendered RenderVersion or RenderJob.",
+    )
+    async def operator_check_render_qa(
+        version_id: Optional[str] = None,
+        job_id: Optional[str] = None,
+        auth_token: Optional[str] = None,
+        ctx: Optional[Context] = None,
+    ) -> str:
+        return execute_operator_read(
+            tool_name="operator_check_render_qa",
+            required_scope="operator:render:read",
+            action_name="OPERATOR_RENDER_QA_CHECKED",
+            resource_type="RENDER_VERSION",
+            resource_id=version_id or job_id,
+            audit_details={"version_id": version_id, "job_id": job_id},
+            handler=lambda service, client, token: RenderJobService(service.db).verify_version_qa(
+                version_id=version_id,
+                job_id=job_id,
+            ),
+            auth_token=auth_token,
+            ctx=ctx,
+        )
+
+    @server.tool(
+        name="operator_prepare_animation",
+        description="Starts durable AnimationProductionWorkflow for storyboard, character/world pre-viz, and shot preparation.",
+    )
+    async def operator_prepare_animation(
+        project_id: str,
+        creative_direction: str,
+        language: str = "ta-en",
+        budget_limit_usd: float = 2.0,
+        require_temporal: bool = True,
+        require_worker: bool = False,
+        auth_token: Optional[str] = None,
+        ctx: Optional[Context] = None,
+    ) -> str:
+        return execute_operator_write(
+            tool_name="operator_prepare_animation",
+            required_scope="operator:animation:write",
+            action_name="OPERATOR_ANIMATION_STARTED",
+            resource_type="ANIMATION_PRODUCTION",
+            resource_id=project_id,
+            audit_details={"project_id": project_id, "language": language, "budget_limit_usd": budget_limit_usd},
+            handler=lambda service, client, token: AnimationPrepService(service.db).start_animation_prep(
+                project_id=project_id,
+                creative_direction=creative_direction,
+                language=language,
+                budget_limit_usd=budget_limit_usd,
+                trigger_workflow=True,
+                require_temporal=require_temporal,
+                require_worker=require_worker,
+            ),
+            auth_token=auth_token,
+            ctx=ctx,
+        )
+
+    @server.tool(
+        name="operator_prepare_export_package",
+        description="Packages a completed RenderVersion into a verified MANUAL_EXPORT ZIP (video, thumbnail, SRT, metadata manifest, checklist) while keeping status AWAITING_REVIEW for Section 20 OWNER review.",
+    )
+    async def operator_prepare_export_package(
+        render_version_id: str,
+        title: Optional[str] = None,
+        description: Optional[str] = None,
+        hashtags: Optional[List[str]] = None,
+        language: str = "ta-en",
+        category: str = "ENTERTAINMENT",
+        destination_platforms: Optional[List[str]] = None,
+        auth_token: Optional[str] = None,
+        ctx: Optional[Context] = None,
+    ) -> str:
+        return execute_operator_write(
+            tool_name="operator_prepare_export_package",
+            required_scope="operator:export:write",
+            action_name="OPERATOR_EXPORT_PACKAGED",
+            resource_type="PUBLISHING_PACKAGE",
+            resource_id=render_version_id,
+            audit_details={"render_version_id": render_version_id, "language": language},
+            handler=lambda service, client, token: execute_export_package_activity(
+                {
+                    "render_version_id": render_version_id,
+                    "title": title,
+                    "description": description,
+                    "hashtags": hashtags,
+                    "language": language,
+                    "category": category,
+                    "destination_platforms": destination_platforms or ["YOUTUBE_SHORTS", "INSTAGRAM_REELS"],
+                    "prepare_zip": True,
+                    "actor_id": client.id,
+                },
+                db=service.db,
+            ),
+            auth_token=auth_token,
+            ctx=ctx,
+        )
+
+    @server.tool(
+        name="operator_submit_for_approval",
+        description="Submits a RenderVersion to the Approval Center in MANUAL_EXPORT + AWAITING_REVIEW state for human OWNER cryptographic approval (never approves or publishes).",
+    )
+    async def operator_submit_for_approval(
+        render_version_id: str,
+        title: Optional[str] = None,
+        description: Optional[str] = None,
+        hashtags: Optional[List[str]] = None,
+        language: str = "ta-en",
+        category: str = "ENTERTAINMENT",
+        destination_platforms: Optional[List[str]] = None,
+        auth_token: Optional[str] = None,
+        ctx: Optional[Context] = None,
+    ) -> str:
+        return execute_operator_write(
+            tool_name="operator_submit_for_approval",
+            required_scope="operator:approval:request",
+            action_name="OPERATOR_APPROVAL_SUBMITTED",
+            resource_type="APPROVAL_REQUEST",
+            resource_id=render_version_id,
+            audit_details={"render_version_id": render_version_id},
+            handler=lambda service, client, token: execute_export_package_activity(
+                {
+                    "render_version_id": render_version_id,
+                    "title": title,
+                    "description": description,
+                    "hashtags": hashtags,
+                    "language": language,
+                    "category": category,
+                    "destination_platforms": destination_platforms or ["YOUTUBE_SHORTS", "INSTAGRAM_REELS"],
+                    "prepare_zip": False,
+                    "actor_id": client.id,
+                },
+                db=service.db,
             ),
             auth_token=auth_token,
             ctx=ctx,
