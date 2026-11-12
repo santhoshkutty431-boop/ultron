@@ -111,3 +111,21 @@ class CreatorBrainHandler:
             is_configured=True,
             missing_configurations=[]
         )
+
+    def analyze_mission_instruction(self, project_id: str, instruction: str, actor_role: str = "OWNER") -> dict:
+        """
+        Parse multilingual creative instructions through the single Creator Brain
+        for downstream ProductionMissionService planning (no competing brain).
+        """
+        validated_intent = self.intent_parser.parse(
+            IntentRequest(project_id=project_id, prompt=instruction)
+        )
+        allowed, reason = self.policy.validate_action("create_production_mission", actor_role)
+        return {
+            "category": validated_intent.category.value,
+            "detected_language": validated_intent.detected_language.value,
+            "confidence": validated_intent.confidence,
+            "extracted_entities": validated_intent.extracted_entities,
+            "policy_allowed": allowed,
+            "policy_reason": reason,
+        }

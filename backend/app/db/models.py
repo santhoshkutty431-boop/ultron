@@ -1168,3 +1168,142 @@ class BridgeAuditLog(Base):
     timestamp = Column(DateTime(timezone=True), default=utc_now, nullable=False)
 
     client = relationship("BridgeClient", back_populates="audit_logs")
+
+
+class ProductionMission(Base):
+    """Autonomous multi-scene production mission coordinating Creator Brain, Flow, Temporal, FFmpeg & QA."""
+    __tablename__ = "production_missions"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    project_id = Column(String(36), ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True)
+    production_job_id = Column(String(36), ForeignKey("production_jobs.id", ondelete="SET NULL"), nullable=True, index=True)
+    universe_id = Column(String(36), ForeignKey("story_universes.id", ondelete="SET NULL"), nullable=True, index=True)
+    concept_id = Column(String(36), ForeignKey("content_concepts.id", ondelete="SET NULL"), nullable=True, index=True)
+    script_id = Column(String(36), ForeignKey("scripts.id", ondelete="SET NULL"), nullable=True, index=True)
+    edl_id = Column(String(36), ForeignKey("edit_decision_lists.id", ondelete="SET NULL"), nullable=True, index=True)
+    final_render_version_id = Column(String(36), ForeignKey("render_versions.id", ondelete="SET NULL"), nullable=True)
+    approval_request_id = Column(String(36), ForeignKey("approval_requests.id", ondelete="SET NULL"), nullable=True)
+
+    user_instruction = Column(Text, nullable=False)
+    creative_brief_json = Column(JSON, nullable=True)
+    audio_plan_json = Column(JSON, nullable=True)
+    editing_plan_json = Column(JSON, nullable=True)
+    export_requirements_json = Column(JSON, nullable=True)
+    character_refs_json = Column(JSON, nullable=True)
+
+    content_category = Column(String(64), default="ORIGINAL_STORYTELLING", nullable=False)
+    target_duration_seconds = Column(Float, default=60.0, nullable=False)
+    aspect_ratio = Column(String(20), default="9:16", nullable=False)
+    language = Column(String(20), default="ta-en", nullable=False)
+
+    # Full mission lifecycle state machine
+    status = Column(String(50), default="QUEUED", nullable=False, index=True)
+    current_step = Column(String(64), default="QUEUED", nullable=False)
+    progress_percent = Column(Integer, default=0, nullable=False)
+    pause_reason = Column(Text, nullable=True)
+    error_message = Column(Text, nullable=True)
+
+    # Google Flow browser session & observable credit accounting (no cookie storage!)
+    browser_conversation_id = Column(String(128), nullable=True)
+    browser_status = Column(String(64), default="NOT_STARTED", nullable=False)
+    flow_project_url = Column(String(1024), nullable=True)
+    flow_account_status = Column(String(64), default="UNVERIFIED", nullable=False)
+
+    credit_allowance = Column(Float, nullable=True)
+    credits_estimated = Column(Float, default=0.0, nullable=False)
+    credits_used = Column(Float, default=0.0, nullable=False)
+    max_credits_authorized = Column(Float, default=100.0, nullable=False)
+
+    revision_count = Column(Integer, default=0, nullable=False)
+    max_revisions = Column(Integer, default=3, nullable=False)
+    qa_report_json = Column(JSON, nullable=True)
+    creative_review_json = Column(JSON, nullable=True)
+    final_export_path = Column(String(1024), nullable=True)
+    completion_report_json = Column(JSON, nullable=True)
+
+    temporal_workflow_id = Column(String(255), nullable=True, index=True)
+    temporal_run_id = Column(String(128), nullable=True)
+
+    created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
+    updated_at = Column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)
+    completed_at = Column(DateTime(timezone=True), nullable=True)
+
+    project = relationship("Project")
+    scenes = relationship(
+        "MissionScene",
+        back_populates="mission",
+        cascade="all, delete-orphan",
+        order_by="MissionScene.scene_number",
+    )
+    audit_events = relationship(
+        "MissionAuditEvent",
+        back_populates="mission",
+        cascade="all, delete-orphan",
+        order_by="MissionAuditEvent.created_at",
+    )
+
+
+class MissionScene(Base):
+    """Individual scene checkpoint inside an autonomous ProductionMission."""
+    __tablename__ = "mission_scenes"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    mission_id = Column(String(36), ForeignKey("production_missions.id", ondelete="CASCADE"), nullable=False, index=True)
+    storyboard_id = Column(String(36), ForeignKey("storyboards.id", ondelete="SET NULL"), nullable=True)
+    scene_number = Column(Integer, nullable=False)
+    title = Column(String(255), nullable=False)
+
+    visual_description = Column(Text, nullable=False)
+    generation_prompt = Column(Text, nullable=False)
+    generation_method = Column(String(50), default="TEXT_TO_VIDEO", nullable=False)
+    selected_model = Column(String(100), nullable=True)
+
+    character_ref_ids_json = Column(JSON, nullable=True)
+    env_ref_ids_json = Column(JSON, nullable=True)
+    start_frame_path = Column(String(1024), nullable=True)
+    end_frame_path = Column(String(1024), nullable=True)
+    dependencies_json = Column(JSON, nullable=True)
+
+    status = Column(String(50), default="PENDING", nullable=False, index=True)
+    flow_generation_label = Column(String(255), nullable=True)
+    downloaded_path = Column(String(1024), nullable=True)
+    imported_source_media_id = Column(String(36), ForeignKey("source_media.id", ondelete="SET NULL"), nullable=True)
+    imported_sha256 = Column(String(64), nullable=True)
+
+    duration_seconds = Column(Float, default=5.0, nullable=False)
+    credit_cost = Column(Float, default=0.0, nullable=False)
+    attempt_count = Column(Integer, default=0, nullable=False)
+    max_attempts = Column(Integer, default=3, nullable=False)
+
+    version_history_json = Column(JSON, nullable=True)
+    qa_report_json = Column(JSON, nullable=True)
+    error_code = Column(String(100), nullable=True)
+    error_message = Column(Text, nullable=True)
+
+    created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
+    updated_at = Column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint("mission_id", "scene_number", name="uq_mission_scene_number"),
+    )
+
+    mission = relationship("ProductionMission", back_populates="scenes")
+    storyboard = relationship("Storyboard")
+    imported_source_media = relationship("SourceMedia")
+
+
+class MissionAuditEvent(Base):
+    """Durable state transition, Flow operation, credit & error audit log for a mission."""
+    __tablename__ = "mission_audit_events"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    mission_id = Column(String(36), ForeignKey("production_missions.id", ondelete="CASCADE"), nullable=False, index=True)
+    scene_id = Column(String(36), ForeignKey("mission_scenes.id", ondelete="SET NULL"), nullable=True, index=True)
+    event_type = Column(String(80), nullable=False, index=True)
+    from_status = Column(String(50), nullable=True)
+    to_status = Column(String(50), nullable=True)
+    actor = Column(String(100), default="SYSTEM", nullable=False)
+    details_json = Column(JSON, nullable=True)
+    created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+    mission = relationship("ProductionMission", back_populates="audit_events")

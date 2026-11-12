@@ -55,11 +55,15 @@ class RenderQAVerifier:
         expected_width: int,
         expected_height: int,
         expected_aspect_ratio: str = "9:16",
-        require_audio: bool = True
+        require_audio: bool = True,
+        require_non_silent_audio: bool = False,
+        require_motion_frames: bool = False,
+        duration_tolerance_seconds: float = 0.45,
+        max_freeze_ratio: float = 0.92,
     ) -> QAReport:
         target = Path(video_path).resolve()
         issues: List[str] = []
-        details: Dict[str, str] = {}
+        details: Dict[str, str] = {"expected_aspect_ratio": expected_aspect_ratio}
 
         # 1. Existence and size
         if not target.is_file():
@@ -129,8 +133,8 @@ class RenderQAVerifier:
             elif a_stream.codec not in ("aac", "mp3", "opus"):
                 issues.append(f"Unexpected audio codec: {a_stream.codec}")
 
-        # Duration tolerance: allowed within 0.45s of EDL target duration
-        if abs(duration - expected_duration) > 0.45:
+        # Duration tolerance: allowed within configurable tolerance of target duration
+        if expected_duration > 0 and abs(duration - expected_duration) > duration_tolerance_seconds:
             issues.append(
                 f"Duration tolerance exceeded: expected ~{expected_duration:.2f}s, got {duration:.2f}s"
             )
@@ -144,7 +148,7 @@ class RenderQAVerifier:
             "-"
         ]
         try:
-            dec_res = subprocess.run(decode_cmd, capture_output=True, text=True, check=False, timeout=60)
+            dec_res = subprocess.run(decode_cmd, capture_output=True, text=True, check=False, timeout=90)
             if dec_res.returncode != 0 or dec_res.stderr.strip():
                 err_sample = dec_res.stderr.strip()[:200]
                 if "error" in err_sample.lower() or "corrupt" in err_sample.lower():
@@ -162,16 +166,54 @@ class RenderQAVerifier:
             "-"
         ]
         try:
-            blk_res = subprocess.run(black_cmd, capture_output=True, text=True, check=False, timeout=60)
-            # Parse black_duration from stderr
+            blk_res = subprocess.run(black_cmd, capture_output=True, text=True, check=False, timeout=90)
             black_matches = re.findall(r"black_duration:([\d\.]+)", blk_res.stderr or "")
             if black_matches:
                 total_black = sum(float(m) for m in black_matches)
-                if total_black >= duration * 0.90:
+                if duration > 0 and total_black >= duration * 0.90:
                     issues.append(f"Video consists almost entirely of black frames ({total_black:.1f}s / {duration:.1f}s)")
                 details["black_duration"] = f"{total_black:.1f}s"
         except Exception:
             pass
+
+        # 6. Audio volume / clipping inspection via volumedetect
+        if a_stream:
+            vol_cmd = [
+                self.ffmpeg_binary,
+                "-i", str(target),
+                "-af", "volumedetect",
+                "-vn",
+                "-f", "null",
+                "-"
+            ]
+            try:
+                vol_res = subprocess.run(vol_cmd, capture_output=True, text=True, check=False, timeout=60)
+                vol_out = vol_res.stderr or ""
+                mean_match = re.search(r"mean_volume:\s*([-\d\.]+)\s*dB", vol_out)
+                max_match = re.search(r"max_volume:\s*([-\d\.]+)\s*dB", vol_out)
+                if mean_match:
+                    mean_db = float(mean_match.group(1))
+                    details["mean_volume_db"] = f"{mean_db:.1f}"
+                    if require_non_silent_audio and mean_db <= -75.0:
+                        issues.append(f"Audio stream is effectively silent (mean_volume={mean_db:.1f} dB)")
+                if max_match:
+                    max_db = float(max_match.group(1))
+                    details["max_volume_db"] = f"{max_db:.1f}"
+            except Exception as e:
+                details["audio_inspect_error"] = str(e)[:120]
+
+        # 7. Genuine motion check (rejects static frozen image slideshows masquerading as AI video)
+        if duration > 0 and v_stream:
+            freeze_duration = self._measure_freeze_duration(target)
+            if freeze_duration is not None:
+                details["freeze_duration"] = f"{freeze_duration:.2f}s"
+                freeze_ratio = freeze_duration / max(duration, 0.01)
+                details["freeze_ratio"] = f"{freeze_ratio:.2f}"
+                if require_motion_frames and freeze_ratio >= max_freeze_ratio:
+                    issues.append(
+                        f"Video appears to be a static still/slideshow without genuine motion "
+                        f"(frozen {freeze_duration:.1f}s / {duration:.1f}s)."
+                    )
 
         passed = (len(issues) == 0)
         return QAReport(
@@ -187,3 +229,67 @@ class RenderQAVerifier:
             issues=issues,
             details=details
         )
+
+    def _measure_freeze_duration(self, target: Path) -> Optional[float]:
+        """Measure cumulative frozen/static video duration in seconds via FFmpeg freezedetect."""
+        cmd = [
+            self.ffmpeg_binary,
+            "-i", str(target),
+            "-vf", "freezedetect=n=0.001:d=0.4",
+            "-an",
+            "-f", "null",
+            "-"
+        ]
+        try:
+            res = subprocess.run(cmd, capture_output=True, text=True, check=False, timeout=90)
+            out = res.stderr or ""
+            matches = re.findall(r"lavfi\.freezedetect\.freeze_duration:\s*([\d\.]+)", out)
+            if not matches:
+                # Fallback if clip stayed frozen through EOF without freeze_end
+                start_match = re.findall(r"lavfi\.freezedetect\.freeze_start:\s*([\d\.]+)", out)
+                if start_match:
+                    meta = self.ffprobe.extract(target)
+                    return max(0.0, meta.duration_seconds - float(start_match[-1]))
+                return 0.0
+            return sum(float(m) for m in matches)
+        except Exception:
+            return None
+
+    def verify_genuine_scene_video(
+        self,
+        video_path: Path,
+        min_duration_seconds: float = 1.5,
+        max_freeze_ratio: float = 0.85,
+    ) -> QAReport:
+        """Validate that a downloaded/imported AI scene clip is a real moving video, not a static still."""
+        target = Path(video_path).resolve()
+        if not target.is_file():
+            return self.verify_render(
+                video_path=target,
+                expected_duration=min_duration_seconds,
+                expected_width=1280,
+                expected_height=720,
+                require_audio=False,
+                require_motion_frames=True,
+            )
+        meta = self.ffprobe.extract(target)
+        v_stream = meta.video_stream
+        expected_w = v_stream.width if v_stream else 1280
+        expected_h = v_stream.height if v_stream else 720
+        report = self.verify_render(
+            video_path=target,
+            expected_duration=max(meta.duration_seconds, min_duration_seconds),
+            expected_width=expected_w,
+            expected_height=expected_h,
+            expected_aspect_ratio="custom",
+            require_audio=False,
+            require_motion_frames=True,
+            duration_tolerance_seconds=max(300.0, meta.duration_seconds),
+            max_freeze_ratio=max_freeze_ratio,
+        )
+        if meta.duration_seconds < min_duration_seconds:
+            report.issues.append(
+                f"Scene clip duration {meta.duration_seconds:.2f}s is below minimum {min_duration_seconds:.2f}s."
+            )
+            report.passed = False
+        return report

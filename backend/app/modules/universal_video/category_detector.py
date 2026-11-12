@@ -20,8 +20,17 @@ class VideoCategory(str, Enum):
     TRAVEL_VLOGS = "TRAVEL_VLOGS"
     ANIMATION = "ANIMATION"
     COOKING = "COOKING"
+    FOOD = "FOOD"
     COMEDY = "COMEDY"
+    HORROR = "HORROR"
+    MYSTERY = "MYSTERY"
     HORROR_MYSTERY = "HORROR_MYSTERY"
+    FITNESS = "FITNESS"
+    DOCUMENTARY = "DOCUMENTARY"
+    COMMENTARY = "COMMENTARY"
+    ORIGINAL_STORYTELLING = "ORIGINAL_STORYTELLING"
+    MIXED = "MIXED"
+    UNKNOWN = "UNKNOWN"
     GENERAL_ENTERTAINMENT = "GENERAL_ENTERTAINMENT"
 
 
@@ -97,6 +106,38 @@ class UniversalVideoCategoryDetector:
         VideoCategory.ANIMATION: [
             "animation", "cartoon", "anime", "2d", "3d", "character", "drawing", "illustrated",
             "chibi", "pixar",
+        ],
+        VideoCategory.FOOD: [
+            "food", "dish", "street food", "biryani", "tasting", "restaurant", "eating",
+            "foodie", "meal", "snack", "culinary",
+        ],
+        VideoCategory.HORROR: [
+            "horror", "scary", "haunted", "ghost", "nightmare", "supernatural", "creepy",
+            "terrifying", "cursed", "paranormal",
+        ],
+        VideoCategory.MYSTERY: [
+            "mystery", "detective", "investigation", "clue", "unsolved", "whodunit",
+            "conspiracy", "secret", "suspense", "missing",
+        ],
+        VideoCategory.FITNESS: [
+            "fitness", "workout", "gym", "exercise", "cardio", "strength", "training",
+            "bodybuilding", "calisthenics", "yoga",
+        ],
+        VideoCategory.DOCUMENTARY: [
+            "documentary", "history", "biography", "archival", "chronicle", "investigation",
+            "real story", "case study", "profile",
+        ],
+        VideoCategory.COMMENTARY: [
+            "commentary", "opinion", "reaction", "analysis", "breakdown", "critique",
+            "essay", "hot take", "review",
+        ],
+        VideoCategory.ORIGINAL_STORYTELLING: [
+            "original story", "short film", "cinema", "fiction", "drama", "protagonist",
+            "screenplay", "narrative", "character arc", "original storytelling",
+        ],
+        VideoCategory.MIXED: [
+            "mixed", "hybrid", "compilation", "mashup", "multi-genre", "anthology",
+            "variety",
         ],
     }
 

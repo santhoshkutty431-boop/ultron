@@ -53,10 +53,17 @@ CORE_COLUMN_MIGRATIONS: List[Tuple[str, str, str, str]] = [
 
 def upgrade_core_schema(engine) -> List[str]:
     """
-    Ensures newly added columns and Creator Bridge tables exist on both SQLite and
+    Ensures newly added tables, columns, and Creator Bridge tables exist on both SQLite and
     PostgreSQL without data loss or destructive rewrites.
     Returns list of newly applied '<table.column>' migrations.
     """
+    try:
+        from backend.app.db.models import Base
+
+        Base.metadata.create_all(bind=engine, checkfirst=True)
+    except Exception as e:
+        logger.warning(f"Core table creation check failed: {e}")
+
     try:
         upgrade_bridge_schema(engine)
     except Exception as e:
