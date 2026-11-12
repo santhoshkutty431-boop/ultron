@@ -1,8 +1,9 @@
+import re
 import time
 import uuid
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 from sqlalchemy.orm import Session
-from backend.app.db.models import CreatorPlan
+from backend.app.db.models import CreatorPlan, Project
 from backend.app.modules.creator_brain.intent import IntentParser
 from backend.app.modules.creator_brain.memory import MemoryManager
 from backend.app.modules.creator_brain.planner import TaskPlanner
@@ -10,6 +11,7 @@ from backend.app.modules.creator_brain.policy import PolicyEngine
 from backend.app.modules.creator_brain.provider_registry import ProviderRegistry
 from backend.app.modules.creator_brain.schemas import (
     CreatorCommandResponse,
+    IntentCategory,
     IntentRequest,
     StepStatus,
     TaskPlan,
@@ -17,6 +19,8 @@ from backend.app.modules.creator_brain.schemas import (
 )
 from backend.app.modules.creator_brain.tool_registry import ToolRegistry
 from backend.app.modules.creator_brain.traces import TraceRecorder
+from backend.app.modules.social.audience_manager import AudienceManager
+from backend.app.modules.story_universe.episode_continuity_service import EpisodeContinuityService
 
 
 class CreatorBrainHandler:
@@ -74,7 +78,197 @@ class CreatorBrainHandler:
         self.db.add(db_plan)
         self.db.commit()
 
-        # 6. Formulate Truthful Response
+        # Resolve active project ID
+        project_id = request.project_id
+        if not project_id:
+            latest_project = self.db.query(Project).order_by(Project.created_at.desc()).first()
+            project_id = latest_project.id if latest_project else "default-creator-project"
+
+        # 6. Execute Operational Intents Directly via Domain Services
+        if validated_intent.category == IntentCategory.CONTINUE_EPISODE:
+            ep_match = re.search(r"(\d+)", validated_intent.extracted_topic or "")
+            if not ep_match:
+                ep_match = re.search(r"\b(?:episode|ep|எபிசோட்)\s*(\d+)", request.prompt.lower())
+            ep_num = int(ep_match.group(1)) if ep_match else 8
+
+            svc = EpisodeContinuityService(self.db)
+            res = svc.continue_episode(project_id, ep_num, request.prompt)
+            for s in plan.steps:
+                s.status = StepStatus.COMPLETED
+            plan.status = StepStatus.COMPLETED
+            db_plan.status = "COMPLETED"
+            db_plan.steps = [s.model_dump(mode="json") for s in plan.steps]
+            self.db.commit()
+            tracer.record(
+                task_name="continue_episode",
+                status="SUCCESS",
+                details={"episode_number": ep_num, "result": res}
+            )
+            return CreatorCommandResponse(
+                trace_id=tracer.trace_id,
+                intent=validated_intent,
+                plan=plan,
+                status="COMPLETED",
+                message=res["message"],
+                is_configured=True,
+                missing_configurations=[],
+                data=res,
+            )
+
+        elif validated_intent.category == IntentCategory.PREPARE_DAILY_CONTENT:
+            svc = EpisodeContinuityService(self.db)
+            res = svc.prepare_todays_content(project_id)
+            for s in plan.steps:
+                s.status = StepStatus.COMPLETED
+            plan.status = StepStatus.COMPLETED
+            db_plan.status = "COMPLETED"
+            db_plan.steps = [s.model_dump(mode="json") for s in plan.steps]
+            self.db.commit()
+            tracer.record(
+                task_name="prepare_todays_content",
+                status="SUCCESS",
+                details={"result": res}
+            )
+            return CreatorCommandResponse(
+                trace_id=tracer.trace_id,
+                intent=validated_intent,
+                plan=plan,
+                status="COMPLETED",
+                message=res["message"],
+                is_configured=True,
+                missing_configurations=[],
+                data=res,
+            )
+
+        elif validated_intent.category == IntentCategory.CREATE_SERIES:
+            svc = EpisodeContinuityService(self.db)
+            series_name = (
+                validated_intent.extracted_topic
+                if (validated_intent.extracted_topic and validated_intent.extracted_topic != request.prompt)
+                else "The Grove Chronicles (தோப்பு காவியங்கள்)"
+            )
+            res = svc.create_original_series(
+                project_id=project_id,
+                series_name=series_name,
+                genre="Animated Mystery",
+                premise=request.prompt,
+            )
+            for s in plan.steps:
+                s.status = StepStatus.COMPLETED
+            plan.status = StepStatus.COMPLETED
+            db_plan.status = "COMPLETED"
+            db_plan.steps = [s.model_dump(mode="json") for s in plan.steps]
+            self.db.commit()
+            tracer.record(
+                task_name="create_original_series",
+                status="SUCCESS",
+                details={"result": res}
+            )
+            return CreatorCommandResponse(
+                trace_id=tracer.trace_id,
+                intent=validated_intent,
+                plan=plan,
+                status="COMPLETED",
+                message=res["message"],
+                is_configured=True,
+                missing_configurations=[],
+                data=res,
+            )
+
+        elif validated_intent.category == IntentCategory.SHOW_PENDING_REELS:
+            svc = EpisodeContinuityService(self.db)
+            pending = svc.get_pending_reels(project_id)
+            for s in plan.steps:
+                s.status = StepStatus.COMPLETED
+            plan.status = StepStatus.COMPLETED
+            db_plan.status = "COMPLETED"
+            db_plan.steps = [s.model_dump(mode="json") for s in plan.steps]
+            self.db.commit()
+            tracer.record(
+                task_name="get_pending_reels",
+                status="SUCCESS",
+                details={"count": len(pending)}
+            )
+            return CreatorCommandResponse(
+                trace_id=tracer.trace_id,
+                intent=validated_intent,
+                plan=plan,
+                status="COMPLETED",
+                message=f"Found {len(pending)} pending Reel drafts staged in Approval Center.",
+                is_configured=True,
+                missing_configurations=[],
+                data={"pending_reels": pending},
+            )
+
+        elif validated_intent.category == IntentCategory.AUDIENCE_COMMENTS:
+            mgr = AudienceManager(self.db)
+            interactions = mgr.list_interactions(requires_escalation=True)
+            if not interactions:
+                interactions = mgr.list_interactions(limit=20)
+            for s in plan.steps:
+                s.status = StepStatus.COMPLETED
+            plan.status = StepStatus.COMPLETED
+            db_plan.status = "COMPLETED"
+            db_plan.steps = [s.model_dump(mode="json") for s in plan.steps]
+            self.db.commit()
+            tracer.record(
+                task_name="list_audience_interactions",
+                status="SUCCESS",
+                details={"count": len(interactions)}
+            )
+            return CreatorCommandResponse(
+                trace_id=tracer.trace_id,
+                intent=validated_intent,
+                plan=plan,
+                status="COMPLETED",
+                message=f"Found {len(interactions)} audience interactions requiring attention.",
+                is_configured=True,
+                missing_configurations=[],
+                data={
+                    "interactions": [
+                        {
+                            "id": i.id,
+                            "author": i.author_username,
+                            "content": i.content_text,
+                            "category": i.category,
+                            "sentiment": i.sentiment,
+                            "language": i.language,
+                            "requires_escalation": i.requires_escalation,
+                            "escalation_reason": i.escalation_reason,
+                            "suggested_reply": i.suggested_reply,
+                            "status": i.status,
+                        }
+                        for i in interactions
+                    ]
+                },
+            )
+
+        elif validated_intent.category == IntentCategory.ANALYZE_REELS:
+            svc = EpisodeContinuityService(self.db)
+            res = svc.analyze_reels_performance(project_id)
+            for s in plan.steps:
+                s.status = StepStatus.COMPLETED
+            plan.status = StepStatus.COMPLETED
+            db_plan.status = "COMPLETED"
+            db_plan.steps = [s.model_dump(mode="json") for s in plan.steps]
+            self.db.commit()
+            tracer.record(
+                task_name="analyze_reels_performance",
+                status="SUCCESS",
+                details={"result": res}
+            )
+            return CreatorCommandResponse(
+                trace_id=tracer.trace_id,
+                intent=validated_intent,
+                plan=plan,
+                status="COMPLETED",
+                message="Reels performance analysis completed successfully.",
+                is_configured=True,
+                missing_configurations=[],
+                data=res,
+            )
+
+        # 7. Formulate Truthful Response for Generation Tasks
         if not text_provider_status.is_configured:
             status_msg = (
                 f"Creator Brain successfully parsed your {validated_intent.detected_language.value} request and planned "

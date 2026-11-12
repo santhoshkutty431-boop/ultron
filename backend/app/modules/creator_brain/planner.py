@@ -126,6 +126,176 @@ class TaskPlanner:
                     estimated_cost=0.00
                 )
             ]
+        elif intent.category == IntentCategory.CONTINUE_EPISODE:
+            steps = [
+                PlanStep(
+                    id="step-1",
+                    name="Retrieve Series & Character Bible",
+                    tool_name="retrieve_universe_bible",
+                    parameters={"topic": intent.extracted_topic},
+                    dependencies=[],
+                    estimated_cost=0.00
+                ),
+                PlanStep(
+                    id="step-2",
+                    name="Verify Previous Episodes & Unresolved Clues",
+                    tool_name="verify_continuity_and_clues",
+                    parameters={},
+                    dependencies=["step-1"],
+                    estimated_cost=0.00
+                ),
+                PlanStep(
+                    id="step-3",
+                    name="Generate 3-Scene Screenplay & Bilingual Dialogue",
+                    tool_name="generate_episode_screenplay",
+                    parameters={"language": intent.detected_language.value},
+                    dependencies=["step-2"],
+                    estimated_cost=0.01
+                ),
+                PlanStep(
+                    id="step-4",
+                    name="Verify Episodic Continuity",
+                    tool_name="verify_continuity",
+                    parameters={},
+                    dependencies=["step-3"],
+                    estimated_cost=0.00
+                ),
+                PlanStep(
+                    id="step-5",
+                    name="Prepare 9:16 Instagram Reel Draft & Metadata",
+                    tool_name="prepare_social_reel_metadata",
+                    parameters={"aspect_ratio": "9:16", "timezone": "Asia/Kolkata"},
+                    dependencies=["step-4"],
+                    estimated_cost=0.00
+                ),
+                PlanStep(
+                    id="step-6",
+                    name="Stage in Approval Center (AWAITING_REVIEW)",
+                    tool_name="stage_for_approval",
+                    parameters={"requires_owner_review": True},
+                    dependencies=["step-5"],
+                    estimated_cost=0.00
+                )
+            ]
+        elif intent.category == IntentCategory.PREPARE_DAILY_CONTENT:
+            steps = [
+                PlanStep(
+                    id="step-1",
+                    name="Inspect Asia/Kolkata Content Calendar",
+                    tool_name="inspect_daily_calendar",
+                    parameters={"timezone": "Asia/Kolkata"},
+                    dependencies=[],
+                    estimated_cost=0.00
+                ),
+                PlanStep(
+                    id="step-2",
+                    name="Identify Eligible Story/Render Asset",
+                    tool_name="select_content_asset",
+                    parameters={},
+                    dependencies=["step-1"],
+                    estimated_cost=0.00
+                ),
+                PlanStep(
+                    id="step-3",
+                    name="Generate 9:16 Reel Hook, Caption, Hashtags & Keywords",
+                    tool_name="generate_reel_package",
+                    parameters={"aspect_ratio": "9:16", "language": intent.detected_language.value},
+                    dependencies=["step-2"],
+                    estimated_cost=0.00
+                ),
+                PlanStep(
+                    id="step-4",
+                    name="Stage Draft in Approval Center (AWAITING_REVIEW)",
+                    tool_name="stage_for_approval",
+                    parameters={"requires_owner_review": True},
+                    dependencies=["step-3"],
+                    estimated_cost=0.00
+                )
+            ]
+        elif intent.category == IntentCategory.CREATE_SERIES:
+            steps = [
+                PlanStep(
+                    id="step-1",
+                    name="Verify Non-Infringing Originality",
+                    tool_name="verify_originality",
+                    parameters={},
+                    dependencies=[],
+                    estimated_cost=0.00
+                ),
+                PlanStep(
+                    id="step-2",
+                    name="Create StoryUniverse & World Rules",
+                    tool_name="create_story_universe",
+                    parameters={},
+                    dependencies=["step-1"],
+                    estimated_cost=0.00
+                ),
+                PlanStep(
+                    id="step-3",
+                    name="Generate CharacterBible with Visual Seeds",
+                    tool_name="create_character_bible",
+                    parameters={},
+                    dependencies=["step-2"],
+                    estimated_cost=0.00
+                ),
+                PlanStep(
+                    id="step-4",
+                    name="Generate 10-Episode Roadmap & ClueTracker Mysteries",
+                    tool_name="generate_series_roadmap",
+                    parameters={},
+                    dependencies=["step-3"],
+                    estimated_cost=0.00
+                )
+            ]
+        elif intent.category == IntentCategory.SHOW_PENDING_REELS:
+            steps = [
+                PlanStep(
+                    id="step-1",
+                    name="Query Approval Center Pending Reels",
+                    tool_name="get_pending_reels",
+                    parameters={},
+                    dependencies=[],
+                    estimated_cost=0.00
+                )
+            ]
+        elif intent.category == IntentCategory.AUDIENCE_COMMENTS:
+            steps = [
+                PlanStep(
+                    id="step-1",
+                    name="Fetch Ingested Comments & Interactions",
+                    tool_name="list_audience_interactions",
+                    parameters={},
+                    dependencies=[],
+                    estimated_cost=0.00
+                ),
+                PlanStep(
+                    id="step-2",
+                    name="Classify Sentiment, Language & Safety Escalations",
+                    tool_name="classify_audience_interactions",
+                    parameters={},
+                    dependencies=["step-1"],
+                    estimated_cost=0.00
+                )
+            ]
+        elif intent.category == IntentCategory.ANALYZE_REELS:
+            steps = [
+                PlanStep(
+                    id="step-1",
+                    name="Fetch Social Analytics & Performance Records",
+                    tool_name="fetch_reels_analytics",
+                    parameters={},
+                    dependencies=[],
+                    estimated_cost=0.00
+                ),
+                PlanStep(
+                    id="step-2",
+                    name="Generate Comparative Insights & Retention Analysis",
+                    tool_name="analyze_performance",
+                    parameters={},
+                    dependencies=["step-1"],
+                    estimated_cost=0.00
+                )
+            ]
         else:
             steps = [
                 PlanStep(

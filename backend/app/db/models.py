@@ -1004,6 +1004,42 @@ class OAuthState(Base):
     created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
 
 
+class AudienceInteraction(Base):
+    """
+    Authorized read comments, direct messages, and contextual replies across platforms.
+    Maintains conversational classification, language detection, and escalation audit.
+    """
+    __tablename__ = "audience_interactions"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True)
+    social_account_id = Column(String(36), ForeignKey("social_accounts.id", ondelete="SET NULL"), nullable=True, index=True)
+    publishing_job_id = Column(String(36), ForeignKey("publishing_jobs.id", ondelete="SET NULL"), nullable=True, index=True)
+    platform = Column(String(50), default="INSTAGRAM", nullable=False, index=True)  # INSTAGRAM, YOUTUBE
+    interaction_type = Column(String(50), default="COMMENT", nullable=False)  # COMMENT, DIRECT_MESSAGE, MENTION
+    remote_item_id = Column(String(128), nullable=True, index=True)
+    remote_parent_id = Column(String(128), nullable=True)
+    author_username = Column(String(128), nullable=False)
+    author_id = Column(String(128), nullable=True)
+    content_text = Column(Text, nullable=False)
+    language = Column(String(20), default="ta-en", nullable=False)  # ta, en, ta-en
+    category = Column(String(50), default="QUESTION", nullable=False, index=True)  # QUESTION, COMPLIMENT, FEEDBACK, CRITICISM, BUSINESS, SPAM, SENSITIVE
+    sentiment = Column(String(50), default="NEUTRAL", nullable=False)  # POSITIVE, NEUTRAL, NEGATIVE
+    requires_escalation = Column(Boolean, default=False, nullable=False, index=True)
+    escalation_reason = Column(Text, nullable=True)
+    suggested_reply = Column(Text, nullable=True)
+    sent_reply = Column(Text, nullable=True)
+    sent_reply_at = Column(DateTime(timezone=True), nullable=True)
+    status = Column(String(50), default="PENDING_REVIEW", nullable=False, index=True)  # PENDING_REVIEW, AUTO_REPLIED, ESCALATED, RESOLVED
+
+    created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
+    updated_at = Column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)
+
+    user = relationship("User")
+    social_account = relationship("SocialAccount")
+    publishing_job = relationship("PublishingJob")
+
+
 # ==============================================================================
 # THREE-WAY INTELLIGENCE BRIDGE (ChatGPT x Creator OS x Antigravity)
 # ==============================================================================

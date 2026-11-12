@@ -12,6 +12,7 @@ import {
   ShieldCheck,
   Calendar,
   Share2,
+  MessageSquare,
   BarChart3,
   Sparkles,
   DollarSign,
@@ -30,6 +31,7 @@ export type ScreenId =
   | "approval_center"
   | "publishing_calendar"
   | "social_accounts"
+  | "audience_inbox"
   | "analytics"
   | "brand_brain"
   | "cost_usage"
@@ -61,6 +63,7 @@ export const NAV_ITEMS: NavItem[] = [
   { id: "approval_center", label: "Approval Center", icon: ShieldCheck, isApproval: true },
   { id: "publishing_calendar", label: "Publish Calendar", icon: Calendar },
   { id: "social_accounts", label: "Social Accounts", icon: Share2 },
+  { id: "audience_inbox", label: "Audience Inbox", icon: MessageSquare, badge: "New" },
   { id: "analytics", label: "Analytics", icon: BarChart3 },
   { id: "brand_brain", label: "Brand Brain", icon: Sparkles },
   { id: "cost_usage", label: "Cost & Usage", icon: DollarSign },

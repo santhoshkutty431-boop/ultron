@@ -10,20 +10,32 @@ interface CreatorBrainCommandProps {
 
 const EXAMPLE_PROMPTS = [
   {
+    label: "Continue",
+    text: "Continue Episode 08",
+  },
+  {
+    label: "Daily",
+    text: "Prepare today's content",
+  },
+  {
+    label: "Pending",
+    text: "Show my pending Reels",
+  },
+  {
+    label: "Audience",
+    text: "Show the comments that need my attention",
+  },
+  {
+    label: "Analytics",
+    text: "Analyse the performance of my last 10 Reels",
+  },
+  {
     label: "Tamil",
     text: "ஒரு 45 வினாடி நகைச்சுவை வீடியோ உருவாக்கு ரோபோ பற்றி",
   },
   {
     label: "Tanglish",
     text: "Oru 30s funny robot short create pannu Tamil-English mixed",
-  },
-  {
-    label: "English",
-    text: "Extract top 3 viral highlight clips from my podcast recording",
-  },
-  {
-    label: "Policy Check",
-    text: "Publish my latest video to YouTube Shorts without approval",
   },
 ];
 

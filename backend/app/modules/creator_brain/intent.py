@@ -55,7 +55,26 @@ class IntentParser:
         topic = prompt
         clarification = None
 
-        if any(w in lower for w in ["publish", "upload", "approve", "வெளியிடு", "அனுமதி"]):
+        ep_match = re.search(r"\b(?:continue|resume|அடுத்த)?\s*(?:episode|ep|எபிசோட்)\s*(\d+)", lower)
+        if ep_match or "continue episode" in lower:
+            category = IntentCategory.CONTINUE_EPISODE
+            proj_type = ProjectType.ORIGINAL_CREATION
+            if ep_match:
+                topic = f"Episode {int(ep_match.group(1)):02d}"
+        elif any(w in lower for w in ["today's content", "todays content", "today content", "இன்றைய உள்ளடக்கம்", "இன்றைய கன்டென்ட்"]):
+            category = IntentCategory.PREPARE_DAILY_CONTENT
+            proj_type = ProjectType.ORIGINAL_CREATION
+            topic = "Daily Content Preparation"
+        elif any(w in lower for w in ["new original series", "new series", "create a series", "புதிய தொடர்"]):
+            category = IntentCategory.CREATE_SERIES
+            proj_type = ProjectType.ORIGINAL_CREATION
+        elif any(w in lower for w in ["pending reels", "pending reel", "show pending", "draft reels"]):
+            category = IntentCategory.SHOW_PENDING_REELS
+        elif any(w in lower for w in ["comments that need my attention", "audience comments", "need my attention", "respond to comments", "audience inbox", "கருத்துகள்"]):
+            category = IntentCategory.AUDIENCE_COMMENTS
+        elif any(w in lower for w in ["last 10 reels", "reels performance", "analyse my", "analyze my", "performed better", "reels analytics"]):
+            category = IntentCategory.ANALYZE_REELS
+        elif any(w in lower for w in ["publish", "upload", "approve", "வெளியிடு", "அனுமதி"]):
             category = IntentCategory.REQUEST_APPROVAL
         elif any(w in lower for w in ["status", "progress", "state", "நிலைமை", "முடிந்ததா"]):
             category = IntentCategory.QUERY_STATUS

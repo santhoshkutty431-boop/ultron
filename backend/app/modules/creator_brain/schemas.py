@@ -23,6 +23,12 @@ class IntentCategory(str, enum.Enum):
     REQUEST_APPROVAL = "REQUEST_APPROVAL"
     QUERY_STATUS = "QUERY_STATUS"
     MANAGE_MEMORY = "MANAGE_MEMORY"
+    CONTINUE_EPISODE = "CONTINUE_EPISODE"
+    PREPARE_DAILY_CONTENT = "PREPARE_DAILY_CONTENT"
+    CREATE_SERIES = "CREATE_SERIES"
+    SHOW_PENDING_REELS = "SHOW_PENDING_REELS"
+    AUDIENCE_COMMENTS = "AUDIENCE_COMMENTS"
+    ANALYZE_REELS = "ANALYZE_REELS"
     UNKNOWN = "UNKNOWN"
 
 
@@ -92,3 +98,4 @@ class CreatorCommandResponse(BaseModel):
     message: str
     is_configured: bool
     missing_configurations: List[str] = Field(default_factory=list)
+    data: Optional[Dict[str, Any]] = None

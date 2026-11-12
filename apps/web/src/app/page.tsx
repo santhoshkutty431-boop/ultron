@@ -13,6 +13,7 @@ import OriginalStudioView from "@/components/OriginalStudioView";
 import ApprovalCenterView from "@/components/ApprovalCenterView";
 import SocialAccountsView from "@/components/SocialAccountsView";
 import PublishingCalendarView from "@/components/PublishingCalendarView";
+import AudienceInboxView from "@/components/AudienceInboxView";
 import type { Project, SystemHealth } from "@creator-os/shared-types";
 import { ShieldCheck, Video, Scissors, Film, Clock, Sparkles } from "lucide-react";
 
@@ -126,6 +127,8 @@ export default function DashboardPage() {
 
           {currentScreen === "publishing_calendar" && <PublishingCalendarView />}
 
+          {currentScreen === "audience_inbox" && <AudienceInboxView />}
+
           {/* For any other screen not explicitly covered */}
           {![
             "command_center",
@@ -139,6 +142,7 @@ export default function DashboardPage() {
             "asset_library",
             "social_accounts",
             "publishing_calendar",
+            "audience_inbox",
           ].includes(currentScreen) && (
             <div className="bg-surface-850 rounded-xl border border-surface-800 p-8 text-center max-w-xl mx-auto shadow-xl">
               <Sparkles className="w-10 h-10 text-gray-500 mx-auto mb-3" />

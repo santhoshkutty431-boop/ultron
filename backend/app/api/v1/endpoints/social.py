@@ -35,12 +35,28 @@ from backend.app.modules.social.instagram_adapter import (
 from backend.app.modules.social.media_validator import MediaValidationError
 from backend.app.modules.social.router import PublishingRouter
 from backend.app.modules.social.youtube_adapter import YouTubeShortsAdapter
+from backend.app.modules.social.audience_manager import AudienceManager
+from backend.app.modules.story_universe.episode_continuity_service import EpisodeContinuityService
 
 logger = get_logger("creator_os.api.social")
 router = APIRouter()
 
 
 # Schemas
+class AudienceReplyPayload(BaseModel):
+    reply_text: str
+
+
+class AudienceIngestPayload(BaseModel):
+    content_text: str
+    author_username: str
+    platform: Optional[str] = "INSTAGRAM"
+    interaction_type: Optional[str] = "COMMENT"
+    remote_item_id: Optional[str] = None
+    publishing_job_id: Optional[str] = None
+    social_account_id: Optional[str] = None
+
+
 class PublishDispatchPayload(BaseModel):
     approval_id: str
     base_api_url: Optional[str] = "http://localhost:8000"
@@ -427,3 +443,126 @@ def get_channel_analytics(
         },
         "retrieved_at": record.metric_date.isoformat(),
     }
+
+
+@router.get("/readiness/instagram")
+def get_instagram_readiness(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_owner),
+):
+    """Returns exact Meta Graph API readiness state for Instagram Professional integration."""
+    adapter = InstagramReelsAdapter()
+    return adapter.get_account_readiness(db=db, user_id=current_user.id)
+
+
+@router.get("/pending-reels")
+def get_pending_reels(
+    project_id: Optional[str] = None,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_owner),
+):
+    """Returns all staged Reel drafts in Approval Center (AWAITING_REVIEW)."""
+    svc = EpisodeContinuityService(db)
+    return {"pending_reels": svc.get_pending_reels(project_id)}
+
+
+@router.get("/audience/interactions")
+def list_audience_interactions(
+    status: Optional[str] = None,
+    category: Optional[str] = None,
+    requires_escalation: Optional[bool] = None,
+    limit: int = Query(50, ge=1, le=200),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_owner),
+):
+    """Lists audience comments and interactions across platforms with classification & escalation metadata."""
+    mgr = AudienceManager(db)
+    items = mgr.list_interactions(
+        user_id=current_user.id,
+        status=status,
+        category=category,
+        requires_escalation=requires_escalation,
+        limit=limit,
+    )
+    return {
+        "count": len(items),
+        "interactions": [
+            {
+                "id": i.id,
+                "platform": i.platform,
+                "interaction_type": i.interaction_type,
+                "remote_item_id": i.remote_item_id,
+                "author_username": i.author_username,
+                "content_text": i.content_text,
+                "language": i.language,
+                "category": i.category,
+                "sentiment": i.sentiment,
+                "requires_escalation": i.requires_escalation,
+                "escalation_reason": i.escalation_reason,
+                "suggested_reply": i.suggested_reply,
+                "sent_reply": i.sent_reply,
+                "sent_reply_at": i.sent_reply_at.isoformat() if i.sent_reply_at else None,
+                "status": i.status,
+                "created_at": i.created_at.isoformat(),
+            }
+            for i in items
+        ],
+    }
+
+
+@router.post("/audience/interactions/ingest")
+def ingest_audience_interaction(
+    payload: AudienceIngestPayload,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_owner),
+):
+    """Ingests an audience comment or message, applies automated classification and generates suggested reply."""
+    mgr = AudienceManager(db)
+    interaction = mgr.ingest_interaction(
+        user_id=current_user.id,
+        content_text=payload.content_text,
+        author_username=payload.author_username,
+        platform=payload.platform or "INSTAGRAM",
+        interaction_type=payload.interaction_type or "COMMENT",
+        remote_item_id=payload.remote_item_id,
+        publishing_job_id=payload.publishing_job_id,
+        social_account_id=payload.social_account_id,
+    )
+    return {
+        "id": interaction.id,
+        "category": interaction.category,
+        "sentiment": interaction.sentiment,
+        "language": interaction.language,
+        "requires_escalation": interaction.requires_escalation,
+        "escalation_reason": interaction.escalation_reason,
+        "suggested_reply": interaction.suggested_reply,
+        "status": interaction.status,
+    }
+
+
+@router.post("/audience/interactions/{interaction_id}/reply")
+def reply_audience_interaction(
+    interaction_id: str,
+    payload: AudienceReplyPayload,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_owner),
+):
+    """Dispatches an owner-approved reply to an audience interaction."""
+    mgr = AudienceManager(db)
+    try:
+        interaction = mgr.reply_to_interaction(
+            interaction_id=interaction_id,
+            reply_text=payload.reply_text,
+            actor_role=current_user.role,
+        )
+        return {
+            "status": "SUCCESS",
+            "interaction_id": interaction.id,
+            "sent_reply": interaction.sent_reply,
+            "sent_reply_at": interaction.sent_reply_at.isoformat() if interaction.sent_reply_at else None,
+            "status_code": interaction.status,
+        }
+    except PermissionError as pe:
+        raise HTTPException(status_code=403, detail=str(pe))
+    except ValueError as ve:
+        raise HTTPException(status_code=404, detail=str(ve))

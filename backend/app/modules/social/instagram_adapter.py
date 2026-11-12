@@ -124,6 +124,96 @@ class InstagramReelsAdapter:
         """Returns True only if authentic Meta App credentials are present."""
         return bool(self.app_id and self.app_secret)
 
+    def get_account_readiness(self, db: Any = None, user_id: Optional[str] = None) -> Dict[str, Any]:
+        """
+        Evaluates exact Meta/Instagram account readiness state per Section 5 of the Master Directive:
+        Returns one of:
+          - NOT_CONFIGURED (missing app_id / app_secret)
+          - AUTHENTICATION_REQUIRED (credentials present, but no connected account)
+          - PERMISSIONS_REQUIRED (connected account missing required scopes)
+          - CONNECTED (active token, verified scopes, professional account)
+          - EXPIRED (token expired)
+          - ERROR (connection error / invalidated)
+        """
+        if not self.is_configured() and not self.mock_mode:
+            return {
+                "status": "NOT_CONFIGURED",
+                "configured": False,
+                "missing_fields": ["META_APP_ID", "META_APP_SECRET"],
+                "message": "Meta Graph API credentials are not configured in environment or settings.",
+                "action_required": "Configure META_APP_ID and META_APP_SECRET in .env to enable Instagram integration.",
+            }
+
+        if not db or not user_id:
+            return {
+                "status": "AUTHENTICATION_REQUIRED",
+                "configured": True,
+                "message": "Meta application configured. Connect an Instagram Professional account via OAuth.",
+                "action_required": "Authenticate via Meta OAuth dialog.",
+            }
+
+        from backend.app.db.models import SocialAccount, utc_now
+        account = (
+            db.query(SocialAccount)
+            .filter(SocialAccount.user_id == user_id, SocialAccount.platform == "INSTAGRAM")
+            .first()
+        )
+        if not account:
+            return {
+                "status": "AUTHENTICATION_REQUIRED",
+                "configured": True,
+                "message": "Meta application configured. Connect an Instagram Professional account via OAuth.",
+                "action_required": "Authenticate via Meta OAuth dialog.",
+            }
+
+        now = utc_now()
+        if account.token_expires_at:
+            exp = account.token_expires_at
+            if exp.tzinfo is None:
+                exp = exp.replace(tzinfo=timezone.utc)
+            if exp < now:
+                return {
+                    "status": "EXPIRED",
+                    "account_id": account.account_id,
+                    "account_handle": account.account_handle,
+                    "message": "Instagram access token has expired. Re-authorization required.",
+                    "action_required": "Re-authenticate to renew 60-day access token.",
+                }
+
+        account_scopes = set(account.scopes or [])
+        required_scopes = set(self.SCOPES)
+        missing_scopes = list(required_scopes - account_scopes)
+        if missing_scopes and not self.mock_mode:
+            return {
+                "status": "PERMISSIONS_REQUIRED",
+                "account_id": account.account_id,
+                "account_handle": account.account_handle,
+                "missing_scopes": missing_scopes,
+                "message": f"Connected account is missing required permissions: {', '.join(missing_scopes)}",
+                "action_required": "Re-authenticate with requested scopes: instagram_content_publish, pages_show_list, pages_read_engagement.",
+            }
+
+        if account.connection_health == "ERROR" or (account.status not in ("CONNECTED", "ACTIVE") and not self.mock_mode):
+            return {
+                "status": "ERROR",
+                "account_id": account.account_id,
+                "account_handle": account.account_handle,
+                "message": account.connection_error or "Instagram connection reported an error.",
+                "action_required": "Check account standing and re-verify connection.",
+            }
+
+        return {
+            "status": "CONNECTED",
+            "account_id": account.account_id,
+            "account_handle": account.account_handle,
+            "account_name": account.account_name,
+            "account_type": account.account_type,
+            "api_version": self.api_version,
+            "token_expires_at": account.token_expires_at.isoformat() if account.token_expires_at else None,
+            "message": f"Instagram Professional account {account.account_handle} is connected and ready.",
+            "action_required": None,
+        }
+
     def get_authorization_url(self, redirect_uri: str, state: str) -> str:
         """Generates Meta OAuth dialog URL."""
         if not self.is_configured() and not self.mock_mode:
