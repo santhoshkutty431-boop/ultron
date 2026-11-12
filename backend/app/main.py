@@ -15,6 +15,7 @@ from backend.app.api.v1.endpoints import (
     health,
     highlights,
     media,
+    missions,
     monitoring,
     projects,
     render,
@@ -126,6 +127,7 @@ app.include_router(creator_brain.router, prefix=settings.API_PREFIX)
 app.include_router(monitoring.router, prefix=settings.API_PREFIX)
 app.include_router(system.router, prefix=settings.API_PREFIX)
 app.include_router(bridge.router, prefix=f"{settings.API_PREFIX}/bridge")
+app.include_router(missions.router, prefix=f"{settings.API_PREFIX}/missions", tags=["missions"])
 
 # Mount Official MCP Streamable HTTP Application
 app.mount("/mcp", bridge_mcp_app)

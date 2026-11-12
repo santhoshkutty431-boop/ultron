@@ -177,6 +177,8 @@ ROLE_DEFAULT_SCOPES: Dict[str, List[str]] = {
         "operator:diagnostics:read",
         "operator:backups:read",
         "operator:fs:read",
+        "operator:missions:read",
+        "operator:missions:write",
     ],
     BridgeClientRole.OWNER.value: [
         "bridge:*",

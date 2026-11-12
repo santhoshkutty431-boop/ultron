@@ -3,7 +3,7 @@ CREATOR OS — Official Unified Operator MCP Server (mcp==2.3.0)
 Exposes the unified 'creator-os-operator' MCP server via the official Model Context Protocol SDK (MCPServer):
   - Stdio transport for local Antigravity operator connection.
   - Streamable HTTP transport for remote clients.
-  - Preserves all 12 Creator Bridge coordination tools alongside 21 platform operator tools (33 total).
+  - Preserves all 12 Creator Bridge coordination tools alongside 32 platform & mission operator tools (44 total).
   - Delegates 100% of business logic directly to CreatorBridgeService and shared domain services.
 """
 
@@ -61,6 +61,12 @@ from backend.app.modules.bridge.service import CreatorBridgeService
 from backend.app.modules.edl.service import EDLService
 from backend.app.modules.highlights.service import HighlightService
 from backend.app.modules.media.ingestion_service import MediaIngestionService
+from backend.app.modules.mission.service import (
+    MissionCreditLimitError,
+    MissionGateError,
+    MissionStateError,
+    ProductionMissionService,
+)
 from backend.app.modules.monitoring.system_monitor import SystemMonitor
 from backend.app.modules.projects.service import ProjectService
 from backend.app.modules.rendering.job_service import RenderJobService
@@ -179,6 +185,7 @@ def create_bridge_mcp_server(
                 if not resolved_resource_id and isinstance(payload, dict):
                     resolved_resource_id = (
                         payload.get("id")
+                        or payload.get("mission_id")
                         or payload.get("media_id")
                         or payload.get("source_media_id")
                         or payload.get("production_job_id")
@@ -201,6 +208,9 @@ def create_bridge_mcp_server(
                 PermissionError,
                 TemporalUnavailableError,
                 TranscriptionNotConfiguredError,
+                MissionStateError,
+                MissionCreditLimitError,
+                MissionGateError,
             ) as e:
                 raise ToolError(f"{tool_name} failed: {str(e)}")
 
@@ -1205,6 +1215,361 @@ def create_bridge_mcp_server(
                 },
                 db=service.db,
             ),
+            auth_token=auth_token,
+            ctx=ctx,
+        )
+
+    @server.tool(
+        name="operator_create_mission",
+        description="Creates and autonomously plans a complete multi-scene production mission from one natural-language instruction (Creator Brain -> StoryUniverse characters -> Script -> Storyboard -> Scene checkpoints).",
+    )
+    async def operator_create_mission(
+        project_id: str,
+        user_instruction: str,
+        aspect_ratio: str = "9:16",
+        target_duration_seconds: Optional[float] = None,
+        scene_count: Optional[int] = None,
+        character_count: Optional[int] = None,
+        language: Optional[str] = None,
+        style_preset: str = "CINEMATIC_ANIMATED",
+        preferred_model: str = "Veo 3.1",
+        max_credits_authorized: float = 100.0,
+        auth_token: Optional[str] = None,
+        ctx: Optional[Context] = None,
+    ) -> str:
+        def _create(service: CreatorBridgeService, client: BridgeClient, _tok: BridgeClientToken) -> Dict[str, Any]:
+            svc = ProductionMissionService(service.db)
+            m = svc.create_and_plan_mission(
+                project_id=project_id,
+                user_instruction=user_instruction,
+                aspect_ratio=aspect_ratio,
+                target_duration_seconds=target_duration_seconds,
+                scene_count=scene_count,
+                character_count=character_count,
+                language=language,
+                style_preset=style_preset,
+                preferred_model=preferred_model,
+                max_credits_authorized=max_credits_authorized,
+                actor_role=client.client_role,
+            )
+            return svc.build_dashboard_snapshot(m.id, project_id=project_id)
+
+        return execute_operator_write(
+            tool_name="operator_create_mission",
+            required_scope="operator:missions:write",
+            action_name="OPERATOR_MISSION_CREATED",
+            resource_type="PRODUCTION_MISSION",
+            audit_details={"project_id": project_id, "aspect_ratio": aspect_ratio},
+            handler=_create,
+            auth_token=auth_token,
+            ctx=ctx,
+        )
+
+    @server.tool(
+        name="operator_get_mission_status",
+        description="Retrieves full persisted dashboard status, scenes, Flow session state, credits, QA reports, and Approval Center status for a production mission.",
+    )
+    async def operator_get_mission_status(
+        mission_id: str,
+        project_id: Optional[str] = None,
+        auth_token: Optional[str] = None,
+        ctx: Optional[Context] = None,
+    ) -> str:
+        return execute_operator_read(
+            tool_name="operator_get_mission_status",
+            required_scope="operator:missions:read",
+            action_name="OPERATOR_MISSION_READ",
+            resource_type="PRODUCTION_MISSION",
+            resource_id=mission_id,
+            audit_details={"mission_id": mission_id},
+            handler=lambda service, _c, _t: ProductionMissionService(service.db).build_dashboard_snapshot(
+                mission_id, project_id=project_id
+            ),
+            auth_token=auth_token,
+            ctx=ctx,
+        )
+
+    @server.tool(
+        name="operator_list_missions",
+        description="Lists persisted production missions optionally filtered by project_id and mission status.",
+    )
+    async def operator_list_missions(
+        project_id: Optional[str] = None,
+        status: Optional[str] = None,
+        limit: int = 25,
+        auth_token: Optional[str] = None,
+        ctx: Optional[Context] = None,
+    ) -> str:
+        def _list(service: CreatorBridgeService, _c: BridgeClient, _t: BridgeClientToken) -> Dict[str, Any]:
+            svc = ProductionMissionService(service.db)
+            rows = svc.list_missions(project_id=project_id, status=status, limit=limit)
+            return {
+                "count": len(rows),
+                "missions": [svc.build_dashboard_snapshot(m.id, project_id=m.project_id) for m in rows],
+            }
+
+        return execute_operator_read(
+            tool_name="operator_list_missions",
+            required_scope="operator:missions:read",
+            action_name="OPERATOR_MISSIONS_LISTED",
+            resource_type="PRODUCTION_MISSION",
+            audit_details={"project_id": project_id, "status": status},
+            handler=_list,
+            auth_token=auth_token,
+            ctx=ctx,
+        )
+
+    @server.tool(
+        name="operator_update_mission_flow_session",
+        description="Updates observable Google Flow browser conversation ID, session status, project URL, account status, and observed credit allowance (never stores cookies).",
+    )
+    async def operator_update_mission_flow_session(
+        mission_id: str,
+        browser_conversation_id: Optional[str] = None,
+        browser_status: Optional[str] = None,
+        flow_project_url: Optional[str] = None,
+        flow_account_status: Optional[str] = None,
+        credit_allowance: Optional[float] = None,
+        auth_token: Optional[str] = None,
+        ctx: Optional[Context] = None,
+    ) -> str:
+        def _update(service: CreatorBridgeService, client: BridgeClient, _t: BridgeClientToken) -> Dict[str, Any]:
+            svc = ProductionMissionService(service.db)
+            m = svc.update_flow_session(
+                mission_id=mission_id,
+                browser_conversation_id=browser_conversation_id,
+                browser_status=browser_status,
+                flow_project_url=flow_project_url,
+                flow_account_status=flow_account_status,
+                credit_allowance=credit_allowance,
+                actor=client.client_name,
+            )
+            return svc.build_dashboard_snapshot(m.id, project_id=m.project_id)
+
+        return execute_operator_write(
+            tool_name="operator_update_mission_flow_session",
+            required_scope="operator:missions:write",
+            action_name="OPERATOR_MISSION_FLOW_UPDATED",
+            resource_type="PRODUCTION_MISSION",
+            resource_id=mission_id,
+            handler=_update,
+            auth_token=auth_token,
+            ctx=ctx,
+        )
+
+    @server.tool(
+        name="operator_authorize_mission_scene",
+        description="Checks authorized credit cap and observed Flow allowance before triggering scene generation in Google Flow; pauses mission cleanly if credit cap would be exceeded.",
+    )
+    async def operator_authorize_mission_scene(
+        mission_id: str,
+        scene_number: int,
+        estimated_cost: float = 20.0,
+        auth_token: Optional[str] = None,
+        ctx: Optional[Context] = None,
+    ) -> str:
+        def _auth_scene(service: CreatorBridgeService, client: BridgeClient, _t: BridgeClientToken) -> Dict[str, Any]:
+            sc = ProductionMissionService(service.db).authorize_scene_credit_spend(
+                mission_id=mission_id,
+                scene_number=scene_number,
+                estimated_cost=estimated_cost,
+                actor=client.client_name,
+            )
+            return {"mission_id": mission_id, "scene_number": sc.scene_number, "status": sc.status, "attempt_count": sc.attempt_count}
+
+        return execute_operator_write(
+            tool_name="operator_authorize_mission_scene",
+            required_scope="operator:missions:write",
+            action_name="OPERATOR_MISSION_SCENE_AUTHORIZED",
+            resource_type="MISSION_SCENE",
+            resource_id=mission_id,
+            handler=_auth_scene,
+            auth_token=auth_token,
+            ctx=ctx,
+        )
+
+    @server.tool(
+        name="operator_ingest_mission_scene",
+        description="Verifies a downloaded scene clip has genuine moving video frames (rejects static slideshows), imports it into SourceMedia, and checkpoints the MissionScene.",
+    )
+    async def operator_ingest_mission_scene(
+        mission_id: str,
+        scene_number: int,
+        file_path: str,
+        credits_charged: float = 0.0,
+        flow_generation_label: Optional[str] = None,
+        selected_model: Optional[str] = None,
+        verify_genuine_motion: bool = True,
+        auth_token: Optional[str] = None,
+        ctx: Optional[Context] = None,
+    ) -> str:
+        def _ingest(service: CreatorBridgeService, client: BridgeClient, _t: BridgeClientToken) -> Dict[str, Any]:
+            sc = ProductionMissionService(service.db).ingest_scene_clip(
+                mission_id=mission_id,
+                scene_number=scene_number,
+                file_path=file_path,
+                credits_charged=credits_charged,
+                flow_generation_label=flow_generation_label,
+                selected_model=selected_model,
+                verify_genuine_motion=verify_genuine_motion,
+                actor=client.client_name,
+            )
+            return {
+                "mission_id": mission_id,
+                "scene_number": sc.scene_number,
+                "status": sc.status,
+                "imported_source_media_id": sc.imported_source_media_id,
+                "imported_sha256": sc.imported_sha256,
+            }
+
+        return execute_operator_write(
+            tool_name="operator_ingest_mission_scene",
+            required_scope="operator:missions:write",
+            action_name="OPERATOR_MISSION_SCENE_INGESTED",
+            resource_type="MISSION_SCENE",
+            resource_id=mission_id,
+            handler=_ingest,
+            auth_token=auth_token,
+            ctx=ctx,
+        )
+
+    @server.tool(
+        name="operator_pause_mission",
+        description="Pauses an active mission safely (e.g. awaiting Google Flow login, CAPTCHA, or credit confirmation) while preserving completed scenes.",
+    )
+    async def operator_pause_mission(
+        mission_id: str,
+        reason: str,
+        flow_account_status: Optional[str] = None,
+        browser_status: Optional[str] = None,
+        auth_token: Optional[str] = None,
+        ctx: Optional[Context] = None,
+    ) -> str:
+        def _pause(service: CreatorBridgeService, client: BridgeClient, _t: BridgeClientToken) -> Dict[str, Any]:
+            svc = ProductionMissionService(service.db)
+            m = svc.pause_mission(
+                mission_id=mission_id,
+                reason=reason,
+                flow_account_status=flow_account_status,
+                browser_status=browser_status,
+                actor=client.client_name,
+            )
+            return svc.build_dashboard_snapshot(m.id, project_id=m.project_id)
+
+        return execute_operator_write(
+            tool_name="operator_pause_mission",
+            required_scope="operator:missions:write",
+            action_name="OPERATOR_MISSION_PAUSED",
+            resource_type="PRODUCTION_MISSION",
+            resource_id=mission_id,
+            handler=_pause,
+            auth_token=auth_token,
+            ctx=ctx,
+        )
+
+    @server.tool(
+        name="operator_resume_mission",
+        description="Resumes a paused mission from its persisted checkpoint without regenerating already verified scenes.",
+    )
+    async def operator_resume_mission(
+        mission_id: str,
+        auth_token: Optional[str] = None,
+        ctx: Optional[Context] = None,
+    ) -> str:
+        def _resume(service: CreatorBridgeService, client: BridgeClient, _t: BridgeClientToken) -> Dict[str, Any]:
+            svc = ProductionMissionService(service.db)
+            m = svc.resume_mission(mission_id=mission_id, actor=client.client_name)
+            return svc.build_dashboard_snapshot(m.id, project_id=m.project_id)
+
+        return execute_operator_write(
+            tool_name="operator_resume_mission",
+            required_scope="operator:missions:write",
+            action_name="OPERATOR_MISSION_RESUMED",
+            resource_type="PRODUCTION_MISSION",
+            resource_id=mission_id,
+            handler=_resume,
+            auth_token=auth_token,
+            ctx=ctx,
+        )
+
+    @server.tool(
+        name="operator_cancel_mission",
+        description="Cancels a non-completed production mission cleanly and logs cancellation audit event.",
+    )
+    async def operator_cancel_mission(
+        mission_id: str,
+        reason: str = "Cancelled by operator",
+        auth_token: Optional[str] = None,
+        ctx: Optional[Context] = None,
+    ) -> str:
+        def _cancel(service: CreatorBridgeService, client: BridgeClient, _t: BridgeClientToken) -> Dict[str, Any]:
+            svc = ProductionMissionService(service.db)
+            m = svc.cancel_mission(mission_id=mission_id, reason=reason, actor=client.client_name)
+            return svc.build_dashboard_snapshot(m.id, project_id=m.project_id)
+
+        return execute_operator_write(
+            tool_name="operator_cancel_mission",
+            required_scope="operator:missions:write",
+            action_name="OPERATOR_MISSION_CANCELLED",
+            resource_type="PRODUCTION_MISSION",
+            resource_id=mission_id,
+            handler=_cancel,
+            auth_token=auth_token,
+            ctx=ctx,
+        )
+
+    @server.tool(
+        name="operator_assemble_mission_video",
+        description="Assembles all verified MissionScenes into a final edited MP4 with Tamil/English subtitles, audio mixing, RenderQA verification, Critic evaluation, and Section 20 AWAITING_REVIEW ZIP export package.",
+    )
+    async def operator_assemble_mission_video(
+        mission_id: str,
+        bgm_path: Optional[str] = None,
+        burn_subtitles: bool = True,
+        auto_tts_dialogue: bool = False,
+        verify_genuine_motion: bool = True,
+        auth_token: Optional[str] = None,
+        ctx: Optional[Context] = None,
+    ) -> str:
+        return execute_operator_write(
+            tool_name="operator_assemble_mission_video",
+            required_scope="operator:missions:write",
+            action_name="OPERATOR_MISSION_ASSEMBLED",
+            resource_type="PRODUCTION_MISSION",
+            resource_id=mission_id,
+            handler=lambda service, client, _t: ProductionMissionService(service.db).assemble_and_verify_render(
+                mission_id=mission_id,
+                bgm_path=bgm_path,
+                burn_subtitles=burn_subtitles,
+                auto_tts_dialogue=auto_tts_dialogue,
+                verify_genuine_motion=verify_genuine_motion,
+                actor=client.client_name,
+            ),
+            auth_token=auth_token,
+            ctx=ctx,
+        )
+
+    @server.tool(
+        name="operator_complete_mission",
+        description="Marks a mission COMPLETED strictly only after verifying all scenes imported, final RenderQA passed, ApprovalRequest created, and export ZIP package exists on disk.",
+    )
+    async def operator_complete_mission(
+        mission_id: str,
+        auth_token: Optional[str] = None,
+        ctx: Optional[Context] = None,
+    ) -> str:
+        def _complete(service: CreatorBridgeService, client: BridgeClient, _t: BridgeClientToken) -> Dict[str, Any]:
+            svc = ProductionMissionService(service.db)
+            m = svc.complete_mission(mission_id=mission_id, actor=client.client_name)
+            return svc.build_dashboard_snapshot(m.id, project_id=m.project_id)
+
+        return execute_operator_write(
+            tool_name="operator_complete_mission",
+            required_scope="operator:missions:write",
+            action_name="OPERATOR_MISSION_COMPLETED",
+            resource_type="PRODUCTION_MISSION",
+            resource_id=mission_id,
+            handler=_complete,
             auth_token=auth_token,
             ctx=ctx,
         )

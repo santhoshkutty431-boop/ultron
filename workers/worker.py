@@ -42,6 +42,12 @@ async def run_worker(
         generate_waveform_data_activity,
         validate_media_checksum_activity,
     )
+    from workers.activities.mission_activities import (
+        assemble_and_verify_mission_activity,
+        checkpoint_scene_clip_activity,
+        plan_mission_activity,
+        prepare_flow_session_activity,
+    )
     from workers.activities.production_activities import (
         execute_animation_prep_activity,
         execute_export_package_activity,
@@ -58,6 +64,7 @@ async def run_worker(
         prepare_render_subtitles_activity,
     )
     from workers.workflows.media_ingestion import MediaIngestionWorkflow
+    from workers.workflows.mission_workflow import AutonomousMissionWorkflow
     from workers.workflows.production_workflows import (
         AnimationProductionWorkflow,
         ExportPackageWorkflow,
@@ -94,6 +101,7 @@ async def run_worker(
                 AnimationProductionWorkflow,
                 ExportPackageWorkflow,
                 SocialPublishingWorkflow,
+                AutonomousMissionWorkflow,
             ],
             activities=[
                 validate_media_checksum_activity,
@@ -110,6 +118,10 @@ async def run_worker(
                 validate_publishing_prerequisites_activity,
                 reconcile_remote_publishing_state_activity,
                 execute_platform_upload_activity,
+                plan_mission_activity,
+                prepare_flow_session_activity,
+                checkpoint_scene_clip_activity,
+                assemble_and_verify_mission_activity,
             ],
             activity_executor=executor,
             max_concurrent_activities=max_concurrent_activities,
