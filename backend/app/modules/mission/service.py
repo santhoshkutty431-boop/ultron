@@ -370,9 +370,9 @@ class ProductionMissionService:
         resolved_scenes = scene_count or max(3, min(8, round(resolved_duration / 15.0) if resolved_duration >= 45 else 3))
 
         cat_result = self.category_detector.detect_category(
-            prompt=user_instruction,
-            language=resolved_lang,
-            target_duration=resolved_duration,
+            transcript_text=user_instruction,
+            scene_cut_count=resolved_scenes,
+            duration_seconds=resolved_duration,
         )
         resolved_category = cat_result.primary_category.value
 
@@ -843,7 +843,8 @@ class ProductionMissionService:
             trigger_workflow=False,
             require_temporal=False,
         )
-        source_media_id = ingest_result["source_media_id"]
+        source_media_id = ingest_result.get("media_id") or ingest_result.get("source_media_id")
+        sha_val = ingest_result.get("sha256_hash") or ingest_result.get("sha256")
         sm = self.db.query(SourceMedia).filter(SourceMedia.id == source_media_id).first()
         if not sm or sm.project_id != mission.project_id:
             raise PermissionError("Ingested SourceMedia failed project isolation check.")
@@ -853,7 +854,7 @@ class ProductionMissionService:
             {
                 "imported_at": _utc_now().isoformat(),
                 "source_media_id": source_media_id,
-                "sha256": ingest_result["sha256"],
+                "sha256": sha_val,
                 "file_path": str(src),
                 "model": selected_model or scene.selected_model,
             }
@@ -861,7 +862,7 @@ class ProductionMissionService:
 
         scene.downloaded_path = str(src)
         scene.imported_source_media_id = source_media_id
-        scene.imported_sha256 = ingest_result["sha256"]
+        scene.imported_sha256 = sha_val
         scene.duration_seconds = float(ingest_result.get("duration_seconds") or scene.duration_seconds)
         if flow_generation_label:
             scene.flow_generation_label = flow_generation_label
@@ -884,7 +885,7 @@ class ProductionMissionService:
             details={
                 "scene_number": scene_number,
                 "source_media_id": source_media_id,
-                "sha256": ingest_result["sha256"],
+                "sha256": sha_val,
             },
         )
         self.db.commit()
@@ -939,7 +940,9 @@ class ProductionMissionService:
                 raise PermissionError(f"Scene #{sc.scene_number} SourceMedia missing or outside mission project.")
             if primary_source_media_id is None:
                 primary_source_media_id = sm.id
-            clip_file = Path(sm.storage_path)
+            clip_file = self.ingestion.storage.get_file_path(sm.storage_path)
+            if not clip_file.is_file():
+                clip_file = Path(sm.storage_path)
             if not clip_file.is_file() and sc.downloaded_path:
                 clip_file = Path(sc.downloaded_path)
             clip_specs.append(
@@ -1076,7 +1079,7 @@ class ProductionMissionService:
 
         # Section 20 Safe Approval Center & Manual Export Package
         title = (mission.creative_brief_json or {}).get("title", "Autopilot Short")[:240]
-        approval_res = self.approval_service.create_approval_request(
+        approval_req = self.approval_service.create_approval_request(
             db=self.db,
             project_id=mission.project_id,
             render_version_id=render_version.id,
@@ -1087,15 +1090,16 @@ class ProductionMissionService:
             publishing_mode="MANUAL_EXPORT",
             actor_role="SYSTEM",
         )
-        approval_id = approval_res["approval_id"]
-        export_res = self.approval_service.export_manual_package(
+        approval_id = approval_req.id
+        export_pkg = self.approval_service.export_manual_package(
             db=self.db,
             approval_id=approval_id,
             preserve_review_state=True,
         )
+        export_zip_full = str(self.approval_service.storage.get_file_path(export_pkg.package_zip_path))
 
         mission.approval_request_id = approval_id
-        mission.final_export_path = export_res["package_zip_path"]
+        mission.final_export_path = export_zip_full
         self.db.commit()
 
         self._transition(
@@ -1105,7 +1109,7 @@ class ProductionMissionService:
             details={
                 "render_version_id": render_version.id,
                 "approval_request_id": approval_id,
-                "export_zip_path": export_res["package_zip_path"],
+                "export_zip_path": export_zip_full,
             },
         )
 
@@ -1117,7 +1121,7 @@ class ProductionMissionService:
             "thumbnail_path": rendered.get("thumbnail_path"),
             "approval_request_id": approval_id,
             "approval_status": "AWAITING_REVIEW",
-            "export_zip_path": export_res["package_zip_path"],
+            "export_zip_path": export_zip_full,
             "qa_report": qa_dict,
             "critic_score": critic_review.overall_score,
         }

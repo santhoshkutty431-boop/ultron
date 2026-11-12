@@ -263,6 +263,7 @@ class MultiSceneAssembler:
                     subtitle_segments.append(
                         TranscriptSegmentSchema(
                             id=f"scene-{scene.scene_number}",
+                            segment_index=idx,
                             start_time=round(scene_start_on_timeline + 0.1, 3),
                             end_time=round(max(scene_start_on_timeline + 0.5, scene_end_on_timeline - 0.15), 3),
                             text=scene.dialogue_text.strip(),

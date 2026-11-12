@@ -125,7 +125,8 @@ class CreatorBrainHandler:
             "category": validated_intent.category.value,
             "detected_language": validated_intent.detected_language.value,
             "confidence": validated_intent.confidence,
-            "extracted_entities": validated_intent.extracted_entities,
+            "extracted_topic": validated_intent.extracted_topic,
+            "target_duration_seconds": validated_intent.target_duration_seconds,
             "policy_allowed": allowed,
             "policy_reason": reason,
         }
