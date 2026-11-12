@@ -247,3 +247,76 @@ class ProductionBackupManager:
             return self._sqlite_manager.restore_database(backup_path=backup_path, target_path=target)
         return False
 
+    def get_backup_status(self, verify_latest_sqlite: bool = False) -> Dict[str, Any]:
+        """
+        Safely inspects backup directories, manifests, Git bundles, and PITR records without
+        creating, modifying, or overwriting existing backups.
+        """
+        import json
+
+        sqlite_backups: List[Dict[str, Any]] = []
+        postgres_backups: List[Dict[str, Any]] = []
+        git_bundles: List[Dict[str, Any]] = []
+        other_artifacts: List[Dict[str, Any]] = []
+        pitr_audit: Optional[Dict[str, Any]] = None
+
+        if not self.backup_dir.exists():
+            return {
+                "active_engine": "postgresql" if self.is_postgres else "sqlite",
+                "backup_dir": str(self.backup_dir),
+                "exists": False,
+                "sqlite_backups": [],
+                "postgres_backups": [],
+                "git_bundles": [],
+                "other_artifacts": [],
+                "pitr_audit": None,
+            }
+
+        for item in sorted(self.backup_dir.rglob("*")):
+            if not item.is_file():
+                continue
+            rel = item.relative_to(self.backup_dir).as_posix()
+            st = item.stat()
+            entry: Dict[str, Any] = {
+                "name": item.name,
+                "relative_path": rel,
+                "size_bytes": st.st_size,
+                "modified_at": datetime.fromtimestamp(st.st_mtime, tz=timezone.utc).isoformat(),
+            }
+            if item.suffix == ".bundle":
+                git_bundles.append(entry)
+            elif item.name == "postgres_pitr_audit.json":
+                try:
+                    pitr_audit = json.loads(item.read_text(encoding="utf-8"))
+                except Exception:
+                    pitr_audit = {"error": "Unreadable PITR audit JSON"}
+                other_artifacts.append(entry)
+            elif item.suffix in (".db", ".sqlite", ".sqlite3"):
+                if verify_latest_sqlite and self._sqlite_manager:
+                    ok, details = self._sqlite_manager.verify_backup_integrity(item)
+                    entry["integrity_verified"] = ok
+                    entry["integrity_details"] = details
+                sqlite_backups.append(entry)
+            elif "postgres" in rel.lower() or item.suffix in (".enc", ".sha256", ".json", ".sql", ".tar"):
+                postgres_backups.append(entry)
+            else:
+                other_artifacts.append(entry)
+
+        return {
+            "active_engine": "postgresql" if self.is_postgres else "sqlite",
+            "backup_dir": str(self.backup_dir),
+            "exists": True,
+            "counts": {
+                "sqlite_backups": len(sqlite_backups),
+                "postgres_artifacts": len(postgres_backups),
+                "git_bundles": len(git_bundles),
+                "other_artifacts": len(other_artifacts),
+            },
+            "sqlite_backups": sorted(sqlite_backups, key=lambda x: x["modified_at"], reverse=True)[:15],
+            "postgres_backups": sorted(postgres_backups, key=lambda x: x["modified_at"], reverse=True)[:15],
+            "git_bundles": sorted(git_bundles, key=lambda x: x["modified_at"], reverse=True)[:15],
+            "other_artifacts": sorted(other_artifacts, key=lambda x: x["modified_at"], reverse=True)[:15],
+            "pitr_audit": pitr_audit,
+            "checked_at": datetime.now(timezone.utc).isoformat(),
+        }
+

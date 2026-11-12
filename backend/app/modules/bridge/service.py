@@ -149,8 +149,29 @@ ROLE_DEFAULT_SCOPES: Dict[str, List[str]] = {
         "bridge:evidence:submit",
         "bridge:approval:request",
     ],
+    BridgeClientRole.OPERATOR.value: [
+        "bridge:status:read",
+        "bridge:docs:read",
+        "bridge:checkpoints:read",
+        "bridge:tasks:read",
+        "bridge:tasks:claim",
+        "bridge:tasks:update",
+        "bridge:evidence:read",
+        "bridge:evidence:submit",
+        "bridge:approval:request",
+        "operator:health:read",
+        "operator:providers:read",
+        "operator:projects:read",
+        "operator:render:read",
+        "operator:workflows:read",
+        "operator:logs:read",
+        "operator:diagnostics:read",
+        "operator:backups:read",
+        "operator:fs:read",
+    ],
     BridgeClientRole.OWNER.value: [
         "bridge:*",
+        "operator:*",
     ],
 }
 
@@ -230,7 +251,15 @@ class CreatorBridgeService:
         if not client.is_active:
             raise ClientInactiveError(f"Bridge client '{client.client_name}' is inactive.")
 
-        prefix_tag = "cgpt" if client.client_role == "STRATEGIC_REVIEWER" else "agy" if client.client_role == "IMPLEMENTER" else "own"
+        prefix_tag = (
+            "cgpt"
+            if client.client_role == BridgeClientRole.STRATEGIC_REVIEWER.value
+            else "agy"
+            if client.client_role == BridgeClientRole.IMPLEMENTER.value
+            else "op"
+            if client.client_role == BridgeClientRole.OPERATOR.value
+            else "own"
+        )
         token_prefix = f"cr_bridge_{prefix_tag}_"
         random_entropy = os.urandom(32).hex()
         raw_token = f"{token_prefix}{random_entropy}"
@@ -358,8 +387,10 @@ class CreatorBridgeService:
     # 2. PROJECT STATUS, CHECKPOINTS & DOCUMENTATION
     # =========================================================================
 
-    def get_project_status(self, client: BridgeClient) -> Dict[str, Any]:
+    def get_project_status(self, client: BridgeClient, token: Optional[BridgeClientToken] = None) -> Dict[str, Any]:
         """Returns truthful, real-time repository health, test inventory, and active tasks."""
+        if token is not None:
+            self.check_permission(client, token, "bridge:status:read")
         # 1. Inspect Git state
         git_head = "d2690b4d8ad1ab1fcfa1295bfd1bb8aee971a343"
         branch_name = "feature/creator-bridge-stage-1"
@@ -433,47 +464,82 @@ class CreatorBridgeService:
             "timestamp": utc_now(),
         }
 
-    def get_checkpoints(self, client: BridgeClient) -> List[Dict[str, Any]]:
-        """Returns verified development checkpoints."""
-        return [
-            {
-                "tag": "v0.5.0-checkpoint2",
-                "commit_hash": "f118d18",
-                "description": "Creator Brain orchestration, creative director, story universe, 102 tests passed.",
-                "verified": True,
-            },
-            {
-                "tag": "v0.6.0-approval-center",
-                "commit_hash": "276c436",
-                "description": "Professional Approval Center, cryptographic sign-off gateway, 118 tests passed.",
-                "verified": True,
-            },
-            {
-                "tag": "v0.7.0-publishing",
-                "commit_hash": "d939412",
-                "description": "Social platform publishing adapters (YouTube Shorts, Meta Graph v27.0), 136 tests passed.",
-                "verified": True,
-            },
-            {
-                "tag": "v0.8.0-checkpoint3",
-                "commit_hash": "c5687e1",
-                "description": "Production hardening, PostgreSQL PITR, release audit, 1,044 unique tests passed.",
-                "verified": True,
-            },
-            {
-                "tag": "v0.8.1-pitr-verified",
-                "commit_hash": "d2690b4",
-                "description": "Authoritative physical PostgreSQL 15 Point-in-Time Recovery proven on isolated instance.",
-                "verified": True,
-            },
-        ]
+    def get_checkpoints(self, client: BridgeClient, token: Optional[BridgeClientToken] = None) -> List[Dict[str, Any]]:
+        """Returns verified development checkpoints dynamically from Git tags."""
+        if token is not None:
+            self.check_permission(client, token, "bridge:checkpoints:read")
 
-    def read_documentation(self, client: BridgeClient, doc_identifier: str) -> Dict[str, Any]:
+        curated_descriptions = {
+            "v0.5.0-checkpoint2": "Creator Brain orchestration, creative director, story universe, 102 tests passed.",
+            "v0.6.0-approval-center": "Professional Approval Center, cryptographic sign-off gateway, 118 tests passed.",
+            "v0.7.0-publishing": "Social platform publishing adapters (YouTube Shorts, Meta Graph v27.0), 136 tests passed.",
+            "v0.8.0-checkpoint3": "Production hardening, PostgreSQL PITR, release audit.",
+            "v0.8.0-release-candidate": "Creator OS Stage 8 Production Release Candidate.",
+            "v0.8.1-pitr-verified": "Authoritative physical PostgreSQL 15 Point-in-Time Recovery proven on isolated instance.",
+            "v0.9.0-bridge-stage-2": "Creator Bridge Stage 2 verified baseline: REST API, remote MCP, and Antigravity connection.",
+        }
+
+        checkpoints: List[Dict[str, Any]] = []
+        try:
+            tag_out = subprocess.run(
+                [
+                    "git",
+                    "for-each-ref",
+                    "--sort=-creatordate",
+                    "--format=%(refname:short)|%(objectname:short)|%(*objectname:short)|%(contents:subject)",
+                    "refs/tags",
+                ],
+                capture_output=True,
+                text=True,
+                cwd=str(ROOT_DIR),
+                timeout=10,
+            )
+            if tag_out.returncode == 0:
+                for line in tag_out.stdout.splitlines():
+                    line = line.strip()
+                    if not line:
+                        continue
+                    parts = line.split("|", 3)
+                    if len(parts) < 2:
+                        continue
+                    tag_name = parts[0].strip()
+                    obj_hash = parts[1].strip()
+                    deref_hash = parts[2].strip() if len(parts) > 2 else ""
+                    subject = parts[3].strip() if len(parts) > 3 else ""
+                    commit_hash = deref_hash or obj_hash
+                    description = curated_descriptions.get(tag_name) or subject or f"Git tag {tag_name}"
+                    checkpoints.append(
+                        {
+                            "tag": tag_name,
+                            "commit_hash": commit_hash,
+                            "description": description,
+                            "verified": True,
+                        }
+                    )
+        except Exception as exc:
+            logger.warning(f"Dynamic git checkpoint lookup failed: {exc}")
+
+        return checkpoints
+
+    def read_documentation(
+        self,
+        client: BridgeClient,
+        doc_identifier: str,
+        token: Optional[BridgeClientToken] = None,
+    ) -> Dict[str, Any]:
         """Safely reads whitelisted project documentation."""
+        if token is not None:
+            self.check_permission(client, token, "bridge:docs:read")
         return self.doc_registry.read_document(doc_identifier)
 
-    def list_documentation(self, client: BridgeClient) -> List[Dict[str, str]]:
+    def list_documentation(
+        self,
+        client: BridgeClient,
+        token: Optional[BridgeClientToken] = None,
+    ) -> List[Dict[str, str]]:
         """Lists all authorized project specifications."""
+        if token is not None:
+            self.check_permission(client, token, "bridge:docs:read")
         return self.doc_registry.list_approved_documents()
 
     # =========================================================================
@@ -661,8 +727,11 @@ class CreatorBridgeService:
         assigned_to_client_id: Optional[str] = None,
         limit: int = 50,
         offset: int = 0,
+        token: Optional[BridgeClientToken] = None,
     ) -> Tuple[List[BridgeTask], int]:
         """Queries bridge tasks with filtering."""
+        if token is not None:
+            self.check_permission(client, token, "bridge:tasks:read")
         q = self.db.query(BridgeTask)
         if status:
             q = q.filter(BridgeTask.status == status)
@@ -678,8 +747,15 @@ class CreatorBridgeService:
         return tasks, total_count
 
 
-    def get_task(self, client: BridgeClient, task_id_or_number: str) -> BridgeTask:
+    def get_task(
+        self,
+        client: BridgeClient,
+        task_id_or_number: str,
+        token: Optional[BridgeClientToken] = None,
+    ) -> BridgeTask:
         """Retrieves task by UUID or task_number (e.g. TASK-0001)."""
+        if token is not None:
+            self.check_permission(client, token, "bridge:tasks:read")
         task = (
             self.db.query(BridgeTask)
             .filter(

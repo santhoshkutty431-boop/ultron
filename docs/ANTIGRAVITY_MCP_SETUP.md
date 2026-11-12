@@ -1,137 +1,97 @@
-# Antigravity IDE Integration Guide — Creator OS Bridge
+# Antigravity IDE Integration Guide — Creator OS Unified Local Operator (`creator-os-operator`)
 
-This document explains how to connect **Antigravity** (the local AI coding and implementation agent) to **Creator OS** via the Model Context Protocol (MCP) using either **stdio transport** or **remote Streamable HTTP transport**.
-
----
-
-## 1. Overview & Role Invariants
-
-In the Three-Way Intelligence Architecture:
-- **Role:** Antigravity operates under the `IMPLEMENTER` role.
-- **Allowed Capabilities:**
-  - Read project status and release checkpoints.
-  - Read allowlisted architectural specifications.
-  - List and inspect assigned development tasks.
-  - Claim tasks with time-bounded worker leases (`bridge_claim_task`).
-  - Renew worker leases via heartbeats (`bridge_heartbeat_task`).
-  - Submit completion evidence with real Git commit SHAs and test run metrics (`bridge_submit_evidence`).
-  - Report blockers and diagnostic error traces (`bridge_report_blocker`).
-- **Forbidden Capabilities:**
-  - Cannot approve production deployments or code releases (requires human Owner HMAC-SHA256 signature).
-  - Cannot modify tasks claimed by other active workers until the lease expires.
-  - Cannot access files outside the documented allowlist.
+This guide explains how **Antigravity** connects to **Creator OS** over one unified Model Context Protocol (MCP) server named `creator-os-operator` (implemented in `backend/app/modules/bridge/mcp_adapter.py` using the pinned official Python MCP SDK `mcp==2.3.0`).
 
 ---
 
-## 2. Authentication & Credential Management
+## 1. Unified Operator Role & Security Boundaries
 
-**Security Invariant:** Never commit active bridge tokens into Git or `mcp_config.json`. Always use environment variable expansion (`${env:CREATOR_BRIDGE_TOKEN}`).
+Antigravity operates locally under the dedicated **`OPERATOR`** role (`Antigravity-Local-Operator`), strictly separate from:
+- `STRATEGIC_REVIEWER` (independent plan/code review & verdict submission)
+- `OWNER` (human Owner cryptographic HMAC-SHA256 release sign-off & client/token admin)
 
-### Generating an Antigravity Implementer Token
+### Allowed Capabilities (`OPERATOR`)
+- **Bridge Coordination (`bridge_*`)**: project status, dynamic Git checkpoints, whitelisted documentation, task listing, claiming, heartbeats, status transitions, evidence submission, blockers, and requesting Owner approval.
+- **Unified Platform Inspection (`operator_*`)**:
+  - `operator_list_documentation`, `operator_get_task_details`
+  - `operator_get_system_health` (truthful DB, storage, FFmpeg, Temporal server TCP probe, AI providers, local ports)
+  - `operator_get_provider_status` (verified provider key presence + local whisper / OAuth / FFmpeg / Temporal status — no secrets exposed)
+  - `operator_list_creator_projects`
+  - `operator_list_render_jobs`
+  - `operator_get_workflow_status`
+  - `operator_read_system_logs` (rotating log tail with secret redaction)
+  - `operator_get_pc_diagnostics` (CPU/RAM/GPU/tools/ports/running processes)
+  - `operator_get_backup_status` (read-only SQLite, PostgreSQL PITR report, Git bundle inventory)
+  - `operator_list_allowed_media` (explicit allowlisted local media directories only; path traversal denied)
 
-Tokens are issued by the human Owner using the administrative API:
+### Forbidden Capabilities
+- Cannot submit independent strategic reviews (`bridge_submit_review` denied).
+- Cannot create or revoke Bridge client tokens (`/api/v1/bridge/admin/*` denied).
+- Cannot execute Section 20 HMAC Owner approvals (`ApprovalSecurityError` enforced by `verify_owner_actor`).
+- Cannot read `.env`, `~/.creator_os/operator_token`, private keys, or arbitrary system directories outside allowlisted paths.
 
-```bash
-# 1. Register Antigravity client (if not already registered)
-curl -X POST http://127.0.0.1:8000/api/v1/bridge/admin/clients \
-  -H "Authorization: Bearer <OWNER_TOKEN>" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "client_name": "Antigravity-Local-Agent",
-    "client_role": "IMPLEMENTER",
-    "description": "Antigravity coding assistant agent for Creator OS",
-    "rate_limit_per_minute": 120
-  }'
+---
 
-# 2. Issue a scoped token
-curl -X POST "http://127.0.0.1:8000/api/v1/bridge/admin/tokens?client_id=<ANTIGRAVITY_CLIENT_ID>" \
-  -H "Authorization: Bearer <OWNER_TOKEN>" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "token_name": "Antigravity Workspace Token",
-    "scopes": [
-      "bridge:status:read",
-      "bridge:checkpoints:read",
-      "bridge:docs:read",
-      "bridge:tasks:read",
-      "bridge:tasks:claim",
-      "bridge:evidence:submit",
-      "bridge:tasks:update"
-    ],
-    "expires_in_days": 30
-  }'
-```
+## 2. Out-of-Repo Credential Storage & Antigravity Provisioning
 
-Set the generated token in your shell environment:
+**Zero Secrets in Git:** Active tokens are NEVER stored in the repository or inside `mcp_config.json`.
+
+Run the repeatable provisioning script:
 
 ```powershell
-# PowerShell
-$env:CREATOR_BRIDGE_TOKEN = "cr_bridge_<generated_token_secret>"
+python scripts/setup_local_operator.py
 ```
 
----
-
-## 3. Configuration in Antigravity IDE
-
-Antigravity loads MCP configuration from:
-- Global: `C:\Users\<User>\.gemini\config\mcp_config.json`
-- Workspace: `antigravity_mcp_config.json`
-
-### Option A: Local Stdio Connection (Recommended for Local Dev)
-
-Runs the bridge adapter as a child process over standard input/output:
+This script:
+1. Registers `Antigravity-Local-Operator` (`OPERATOR` role) in Creator OS.
+2. Saves the generated secret token strictly outside Git at `%USERPROFILE%\.creator_os\operator_token`.
+3. Registers `creator-os-operator` in Antigravity IDE's global MCP config at `C:\Users\<User>\.gemini\config\mcp_config.json`, referencing `CREATOR_BRIDGE_TOKEN_FILE` and preserving any existing MCP servers untouched:
 
 ```json
 {
   "mcpServers": {
-    "creator-os-bridge": {
-      "command": "python",
+    "creator-os-operator": {
+      "command": "C:\\Users\\<User>\\python3\\tools\\python.exe",
       "args": [
-        "-m",
-        "backend.app.modules.bridge.mcp_adapter"
+        "-u",
+        "C:\\Users\\<User>\\Music\\creator v1\\scripts\\run_operator_mcp.py"
       ],
       "env": {
-        "CREATOR_BRIDGE_TOKEN": "${env:CREATOR_BRIDGE_TOKEN}",
-        "PYTHONPATH": "."
+        "CREATOR_OS_MCP_STDIO": "1",
+        "CREATOR_BRIDGE_TOKEN_FILE": "C:\\Users\\<User>\\.creator_os\\operator_token"
       }
     }
   }
 }
 ```
 
-### Option B: Remote Streamable HTTP Connection
+> Why `scripts/run_operator_mcp.py`? It fixes the working directory to the repository root before backend imports (so relative SQLite paths resolve consistently) and routes all logging strictly to `sys.stderr` + `logs/creator_os.log` so stdio JSON-RPC frames remain uncorrupted.
 
-Connects to a running Creator OS backend instance over HTTP with Streamable HTTP transport:
+---
 
-```json
-{
-  "mcpServers": {
-    "creator-os-bridge": {
-      "url": "http://127.0.0.1:8000/mcp",
-      "headers": {
-        "Authorization": "Bearer ${env:CREATOR_BRIDGE_TOKEN}"
-      }
-    }
-  }
-}
+## 3. Local Development Service Lifecycle
+
+Start or inspect local Creator OS services cleanly without altering PostgreSQL 15:
+
+```powershell
+# Inspect stopped/running state honestly
+python scripts/creator_os_dev.py status
+python scripts/creator_os_dev.py health
+
+# Start Backend API (:8000)
+python scripts/creator_os_dev.py start
+
+# Start Backend (:8000) + Frontend (:3000) + Temporal (:7233) & Worker
+python scripts/creator_os_dev.py start --with-frontend --with-temporal
+
+# Stop managed Creator OS processes cleanly
+python scripts/creator_os_dev.py stop
 ```
 
 ---
 
-## 4. Verification & Acceptance Procedure
+## 4. Verification
 
-The acceptance test verifies all 8 stages of the external client connection:
-
-1. **Discovery:** Antigravity connects and initializes the session.
-2. **Tool Listing:** Server exposes all 12 bridge tools with JSON schemas.
-3. **Project Status:** Agent calls `bridge_get_project_status` and retrieves real git head and test inventory.
-4. **Task Listing:** Agent calls `bridge_list_tasks` to identify pending/assigned tasks.
-5. **Task Claim:** Agent claims an authorized task with `lease_minutes=30`. Lease expiration is recorded.
-6. **Evidence Submission:** Agent submits commit SHA, modified file paths, and test metrics via `bridge_submit_evidence`.
-7. **Persistence Audit:** Creator OS records the evidence record and transitions task to `PENDING_REVIEW`.
-8. **Security Enforcement:** Unauthorized requests without credentials or with expired/revoked tokens are rejected with `401 Unauthorized`.
-
-To run the automated acceptance test script:
-```bash
-python scripts/test_antigravity_mcp_connection.py
+```powershell
+python -m pytest backend/tests/test_stage3a_local_operator.py -v
 ```

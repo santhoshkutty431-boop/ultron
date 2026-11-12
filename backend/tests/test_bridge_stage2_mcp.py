@@ -144,7 +144,7 @@ def test_mcp_streamable_http_handshake(client):
     events = parse_sse_events(res.text)
     assert len(events) >= 1
     init_res = events[0]
-    assert init_res["result"]["serverInfo"]["name"] == "creator-os-bridge"
+    assert init_res["result"]["serverInfo"]["name"] == "creator-os-operator"
     assert "tools" in init_res["result"]["capabilities"]
 
 

@@ -8,13 +8,16 @@ Guarantees strict security boundaries:
 """
 
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
+import os
+from backend.app.core.config import settings
 from backend.app.modules.bridge.exceptions import AccessDeniedError, DocumentNotFoundError
 
 # Project Root Directory
 PROJECT_ROOT = Path(__file__).resolve().parents[4]
 
 APPROVED_EXPLICIT_ROOT_DOCS = {
+    "README.md": "Project README and overview",
     "ARCHITECTURE.md": "Core system architecture and modular breakdown",
     "BRAIN_ARCHITECTURE.md": "Creator Brain intelligence engine specification",
     "DATA_MODEL.md": "Database schemas and relationship dictionary",
@@ -29,6 +32,9 @@ APPROVED_EXPLICIT_ROOT_DOCS = {
     "TEST_INVENTORY.md": "Automated test suite inventory",
     "WORKFLOWS.md": "Operational development workflows",
     "CREATOR_BRIDGE_ARCHITECTURE.md": "Three-way intelligence bridge architecture specification",
+    "CREATOR_BRIDGE_STAGE_1_REPORT.md": "Stage 1 bridge verification report",
+    "CREATOR_BRIDGE_STAGE_2_REPORT.md": "Stage 2 bridge verification report",
+    "CREATOR_OS_STAGE_3A_LOCAL_OPERATOR_REPORT.md": "Stage 3A local operator connection report",
     "CREATOR_OS_START_TO_FINISH_BUILDER_PROJECT.md": "Master builder specification",
     "CREATOR_OS_ANTIGRAVITY_FINAL_PROMPT.md": "Antigravity execution prompt",
 }
@@ -148,4 +154,112 @@ class SafeDocumentationRegistry:
             "relative_path": rel_path,
             "size_bytes": file_path.stat().st_size,
             "content": content,
+        }
+
+
+ALLOWED_MEDIA_EXTENSIONS = {
+    ".mp4", ".mov", ".mkv", ".avi", ".webm", ".m4v",
+    ".mp3", ".wav", ".aac", ".m4a", ".flac", ".ogg",
+    ".ass", ".srt", ".vtt", ".png", ".jpg", ".jpeg", ".json",
+}
+SENSITIVE_FILENAMES = {".env", ".env.local", ".env.production", "operator_token"}
+
+
+class SafeMediaDirectoryRegistry:
+    """
+    Allowlisted local media directory inspector for the local operator.
+    Strictly forbids traversal and blocks access outside approved media/storage folders.
+    """
+
+    def __init__(self, allowed_roots: Optional[List[Path]] = None):
+        if allowed_roots is not None:
+            self.allowed_roots = [Path(p).resolve() for p in allowed_roots]
+        else:
+            roots: List[Path] = [
+                Path(settings.LOCAL_STORAGE_DIR).resolve(),
+                (Path.home() / "Videos").resolve(),
+            ]
+            extra = os.environ.get("CREATOR_OS_ALLOWED_MEDIA_DIRS", "")
+            for raw in extra.split(os.pathsep):
+                cleaned = raw.strip()
+                if cleaned:
+                    roots.append(Path(cleaned).resolve())
+            # Deduplicate preserving order
+            seen = set()
+            unique_roots: List[Path] = []
+            for r in roots:
+                if str(r) not in seen:
+                    seen.add(str(r))
+                    unique_roots.append(r)
+            self.allowed_roots = unique_roots
+
+    def resolve_allowed_dir(self, requested_path: Optional[str] = None) -> Path:
+        if not requested_path or not requested_path.strip():
+            return self.allowed_roots[0]
+
+        if ".." in requested_path:
+            raise AccessDeniedError(f"Directory traversal is forbidden: {requested_path}")
+
+        candidate = Path(requested_path).expanduser().resolve()
+        for root in self.allowed_roots:
+            try:
+                if candidate == root or candidate.is_relative_to(root):
+                    for part in candidate.parts:
+                        if part.startswith(".git") or part.startswith(".gemini") or part.lower() in SENSITIVE_FILENAMES:
+                            raise AccessDeniedError(f"Access denied to protected directory/file: {requested_path}")
+                    return candidate
+            except AccessDeniedError:
+                raise
+            except Exception:
+                continue
+
+        raise AccessDeniedError(
+            f"Access denied: '{requested_path}' is outside the allowlisted media directories."
+        )
+
+    def list_allowed_roots(self) -> List[Dict[str, Any]]:
+        return [
+            {
+                "path": str(root),
+                "exists": root.exists() and root.is_dir(),
+            }
+            for root in self.allowed_roots
+        ]
+
+    def list_media_files(self, directory: Optional[str] = None, limit: int = 50) -> Dict[str, Any]:
+        target_dir = self.resolve_allowed_dir(directory)
+        clamped_limit = max(1, min(int(limit), 200))
+        if not target_dir.exists() or not target_dir.is_dir():
+            return {
+                "directory": str(target_dir),
+                "exists": False,
+                "allowed_roots": self.list_allowed_roots(),
+                "files": [],
+            }
+
+        files: List[Dict[str, Any]] = []
+        for entry in sorted(target_dir.rglob("*")):
+            if not entry.is_file():
+                continue
+            if entry.name.startswith(".") or entry.name.lower() in SENSITIVE_FILENAMES:
+                continue
+            if entry.suffix.lower() not in ALLOWED_MEDIA_EXTENSIONS:
+                continue
+            st = entry.stat()
+            files.append({
+                "name": entry.name,
+                "relative_path": entry.relative_to(target_dir).as_posix(),
+                "extension": entry.suffix.lower(),
+                "size_bytes": st.st_size,
+                "modified_epoch": st.st_mtime,
+            })
+            if len(files) >= clamped_limit:
+                break
+
+        return {
+            "directory": str(target_dir),
+            "exists": True,
+            "allowed_roots": self.list_allowed_roots(),
+            "count": len(files),
+            "files": files,
         }

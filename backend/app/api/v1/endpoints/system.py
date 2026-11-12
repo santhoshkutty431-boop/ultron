@@ -5,6 +5,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from backend.app.api.v1.endpoints.auth import get_current_owner
 from backend.app.core.config import settings
+from backend.app.core.health_probes import probe_temporal_server
 from backend.app.db.models import Device, ExecutionTrace, User
 from backend.app.db.session import get_db
 
@@ -59,22 +60,21 @@ def register_device(
 
 @router.get("/status")
 def get_system_monitor():
-    """Returns disk storage, worker availability, and FFmpeg capability."""
+    """Returns disk storage, genuine Temporal reachability, and FFmpeg capability."""
     disk = shutil.disk_usage(settings.LOCAL_STORAGE_DIR)
+    temporal = probe_temporal_server(settings.TEMPORAL_ADDRESS, settings.TEMPORAL_NAMESPACE)
     return {
         "storage": {
             "total_gb": round(disk.total / (1024**3), 2),
             "used_gb": round(disk.used / (1024**3), 2),
             "free_gb": round(disk.free / (1024**3), 2),
-            "path": settings.LOCAL_STORAGE_DIR
+            "path": settings.LOCAL_STORAGE_DIR,
         },
-        "temporal": {
-            "address": settings.TEMPORAL_ADDRESS,
-            "namespace": settings.TEMPORAL_NAMESPACE
-        },
+        "temporal": temporal,
         "ffmpeg": {
-            "available": shutil.which("ffmpeg") is not None
-        }
+            "available": shutil.which("ffmpeg") is not None,
+            "binary": shutil.which("ffmpeg"),
+        },
     }
 
 

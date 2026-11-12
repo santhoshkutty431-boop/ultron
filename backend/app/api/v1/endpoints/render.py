@@ -10,6 +10,7 @@ from backend.app.api.v1.endpoints.auth import get_current_owner
 from backend.app.db.models import EditDecisionList, Project, RenderJob, RenderVersion, Session as DBSess, User, utc_now
 from backend.app.db.session import get_db
 from backend.app.modules.media.storage import get_storage_driver
+from backend.app.modules.rendering.job_service import RenderJobService
 from workers.activities.render_activities import (
     execute_ffmpeg_render_activity,
     prepare_render_subtitles_activity,
@@ -102,6 +103,46 @@ def start_render_job(
     except Exception as e:
         db.refresh(job)
         raise HTTPException(status_code=500, detail=f"Render execution failed: {str(e)}")
+
+
+@router.get("/jobs", response_model=List[RenderJobResponse])
+def list_render_jobs(
+    status_filter: Optional[str] = Query(None, alias="status"),
+    project_id: Optional[str] = Query(None),
+    edl_id: Optional[str] = Query(None),
+    active_only: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_owner),
+):
+    """Lists active and historical render jobs belonging to the authenticated owner."""
+    svc = RenderJobService(db)
+    jobs = svc.list_jobs(
+        owner_id=current_user.id,
+        status=status_filter,
+        project_id=project_id,
+        edl_id=edl_id,
+        active_only=active_only,
+        limit=limit,
+    )
+    return [
+        RenderJobResponse(
+            id=j["id"],
+            edl_id=j["edl_id"],
+            version_number=j["version_number"],
+            status=j["status"],
+            stage=j["stage"],
+            progress_percent=j["progress_percent"],
+            output_path=j["output_path"],
+            output_sha256=j["output_sha256"],
+            output_file_size=j["output_file_size"],
+            error_message=j["error_message"],
+            qa_metadata_json=j["qa_metadata_json"],
+            created_at=j["created_at"],
+            completed_at=j["completed_at"],
+        )
+        for j in jobs
+    ]
 
 
 @router.get("/jobs/{job_id}", response_model=RenderJobResponse)

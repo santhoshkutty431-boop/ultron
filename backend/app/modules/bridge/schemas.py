@@ -10,7 +10,8 @@ from pydantic import BaseModel, Field
 
 class BridgeClientRole(str, Enum):
     STRATEGIC_REVIEWER = "STRATEGIC_REVIEWER"  # ChatGPT
-    IMPLEMENTER = "IMPLEMENTER"                # Antigravity
+    IMPLEMENTER = "IMPLEMENTER"                # Antigravity coding agent
+    OPERATOR = "OPERATOR"                      # Local Creator OS operator
     OWNER = "OWNER"                            # Human Owner Admin
 
 
