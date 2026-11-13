@@ -169,7 +169,8 @@ class MultiSceneAssembler:
 
                 avail_dur = max(0.2, meta.duration_seconds - max(0.0, scene.start_offset))
                 pad_needed = round(max(0.0, scene.duration - avail_dur), 3) if scene.duration and scene.duration > avail_dur else 0.0
-                clip_dur = round(scene.duration if scene.duration else avail_dur, 3)
+                pad_needed = min(pad_needed, 2.0)
+                clip_dur = round(avail_dur + pad_needed, 3)
                 crop_box = AspectRatioCalculator.calculate_crop(
                     source_width=v_stream.width,
                     source_height=v_stream.height,

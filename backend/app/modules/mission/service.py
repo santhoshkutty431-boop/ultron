@@ -944,7 +944,6 @@ class ProductionMissionService:
                         audio_plan_dialogues[sc_num] = full_scene_text.strip()
         clip_specs: List[SceneClipSpec] = []
         primary_source_media_id: Optional[str] = None
-        per_scene_dur = round(mission.target_duration_seconds / len(scenes), 2) if (mission.target_duration_seconds and len(scenes) > 0) else None
         for idx, sc in enumerate(scenes):
             sm = (
                 self.db.query(SourceMedia)
@@ -968,7 +967,6 @@ class ProductionMissionService:
                     scene_number=sc.scene_number,
                     clip_path=str(clip_file),
                     title=sc.title,
-                    duration=per_scene_dur,
                     dialogue_text=audio_plan_dialogues.get(sc.scene_number, ""),
                     transition="crossfade" if idx > 0 else "cut",
                     transition_duration=0.3,
