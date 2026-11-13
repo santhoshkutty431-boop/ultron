@@ -925,8 +925,26 @@ class ProductionMissionService:
             item["scene_number"]: item.get("dialogue", "")
             for item in (mission.audio_plan_json or {}).get("dialogue_tracks", [])
         }
+        # Enrich from project approved Script if detailed character dialogue exists
+        from backend.app.db.models import Script, ContentConcept
+        approved_script = (
+            self.db.query(Script)
+            .join(ContentConcept, Script.concept_id == ContentConcept.id)
+            .filter(ContentConcept.project_id == mission.project_id)
+            .order_by(Script.created_at.desc())
+            .first()
+        )
+        if approved_script and approved_script.dialogue_json:
+            for sc_dict in approved_script.dialogue_json:
+                sc_num = sc_dict.get("scene_number")
+                dialogues = sc_dict.get("dialogue", [])
+                if dialogues:
+                    full_scene_text = " ".join(f"{d.get('text', '')}" for d in dialogues)
+                    if full_scene_text.strip():
+                        audio_plan_dialogues[sc_num] = full_scene_text.strip()
         clip_specs: List[SceneClipSpec] = []
         primary_source_media_id: Optional[str] = None
+        per_scene_dur = round(mission.target_duration_seconds / len(scenes), 2) if (mission.target_duration_seconds and len(scenes) > 0) else None
         for idx, sc in enumerate(scenes):
             sm = (
                 self.db.query(SourceMedia)
@@ -950,6 +968,7 @@ class ProductionMissionService:
                     scene_number=sc.scene_number,
                     clip_path=str(clip_file),
                     title=sc.title,
+                    duration=per_scene_dur,
                     dialogue_text=audio_plan_dialogues.get(sc.scene_number, ""),
                     transition="crossfade" if idx > 0 else "cut",
                     transition_duration=0.3,

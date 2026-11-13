@@ -99,8 +99,17 @@ class MultiSceneAssembler:
                 asyncio.run(_synth())
             return output_mp3.is_file() and output_mp3.stat().st_size > 256
         except Exception as exc:
-            logger.info("edge_tts synthesis unavailable or offline (%s); proceeding without synthetic TTS", exc)
-            return False
+            logger.info("edge_tts synthesis unavailable or offline (%s); falling back to gTTS", exc)
+            try:
+                from gtts import gTTS  # type: ignore
+
+                lang_code = "ta" if (language or "").lower().startswith("ta") else ("hi" if (language or "").lower().startswith("hi") else "en")
+                tts = gTTS(text=cleaned, lang=lang_code)
+                tts.save(str(output_mp3))
+                return output_mp3.is_file() and output_mp3.stat().st_size > 256
+            except Exception as gtts_exc:
+                logger.warning("gTTS fallback also unavailable (%s); proceeding without synthetic TTS", gtts_exc)
+                return False
 
     def assemble_story(
         self,
@@ -159,7 +168,8 @@ class MultiSceneAssembler:
                     raise RenderQAError(f"Scene {scene.scene_number} has no video stream: {src_path}")
 
                 avail_dur = max(0.2, meta.duration_seconds - max(0.0, scene.start_offset))
-                clip_dur = round(min(scene.duration, avail_dur) if scene.duration else avail_dur, 3)
+                pad_needed = round(max(0.0, scene.duration - avail_dur), 3) if scene.duration and scene.duration > avail_dur else 0.0
+                clip_dur = round(scene.duration if scene.duration else avail_dur, 3)
                 crop_box = AspectRatioCalculator.calculate_crop(
                     source_width=v_stream.width,
                     source_height=v_stream.height,
@@ -172,6 +182,8 @@ class MultiSceneAssembler:
                     f"crop={crop_box.crop_width}:{crop_box.crop_height}:{crop_box.crop_x}:{crop_box.crop_y},"
                     f"scale={target_w}:{target_h},fps=30,setsar=1,format=yuv420p"
                 )
+                if pad_needed > 0.02:
+                    vf_chain += f",tpad=stop_mode=clone:stop_duration={pad_needed}"
 
                 norm_cmd = [
                     self.ffmpeg_binary,
@@ -179,17 +191,21 @@ class MultiSceneAssembler:
                     "-ss",
                     str(max(0.0, round(scene.start_offset, 3))),
                     "-t",
-                    str(clip_dur),
+                    str(avail_dur),
                     "-i",
                     str(src_path),
                 ]
                 has_native_audio = meta.audio_stream is not None
+                af_chain = "aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo"
+                if pad_needed > 0.02:
+                    af_chain += f",apad=pad_dur={pad_needed}"
+
                 if has_native_audio:
                     norm_cmd.extend([
                         "-vf",
                         vf_chain,
                         "-af",
-                        "aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo",
+                        af_chain,
                     ])
                 else:
                     norm_cmd.extend([
@@ -208,6 +224,8 @@ class MultiSceneAssembler:
                     ])
 
                 norm_cmd.extend([
+                    "-t",
+                    str(clip_dur),
                     "-c:v",
                     "libx264",
                     "-preset",
