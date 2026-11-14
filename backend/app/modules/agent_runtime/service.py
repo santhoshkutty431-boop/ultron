@@ -161,14 +161,25 @@ class SuperAgentRuntimeService:
 
         # 5. Log Progress Entries
         for res in final_state.get("execution_results", []):
+            result_status = str(res.get("status", "UNKNOWN")).upper()
+            if result_status in {"BLOCKED", "FAILED"}:
+                progress_status = result_status
+            elif final_state.get("quality_verdict") == "VERIFIED":
+                progress_status = "VERIFIED"
+            else:
+                progress_status = "EXECUTED"
             self.progress_ledger.log_progress(
                 mission_id=mission_id,
                 task_id=res.get("task_id", task_ref),
                 assigned_agent=res.get("assigned_agent_id", "supervisor"),
-                status="VERIFIED" if final_state.get("quality_verdict") == "VERIFIED" else "EXECUTED",
+                status=progress_status,
                 planned_action=user_objective,
                 completed_action=res.get("findings"),
-                verified_result="Artifacts verified by Quality Controller",
+                verified_result=(
+                    "Artifacts verified by Quality Controller"
+                    if progress_status == "VERIFIED"
+                    else ""
+                ),
                 evidence_reference=", ".join(res.get("evidence_references", [])),
                 db=db,
             )
@@ -192,11 +203,9 @@ class SuperAgentRuntimeService:
                     "id": f"deliv_{idx}",
                     "name": r.get("task_id", f"Task {idx}"),
                     "content": r.get("findings", ""),
-                    "evidence": r.get("evidence_references", ["ev_verified"]),
+                    "evidence": r.get("evidence_references", []),
                 }
                 for idx, r in enumerate(final_state.get("execution_results", []))
-            ] if final_state.get("execution_results") else [
-                {"id": "deliv_report", "name": "Report", "content": final_state.get("final_report", ""), "evidence": ["ev_report_verified"]}
             ],
         }
 
