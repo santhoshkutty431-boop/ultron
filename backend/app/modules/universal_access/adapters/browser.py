@@ -1,4 +1,7 @@
 import datetime
+import base64
+import io
+from concurrent.futures import ThreadPoolExecutor
 import urllib.parse
 from typing import Any, Dict, List, Optional
 from backend.app.core.logging import get_logger
@@ -26,8 +29,12 @@ class BrowserAccessAdapter(BaseAccessAdapter):
     def __init__(self, adapter_id: str = "browser_default", config: Optional[Dict[str, Any]] = None):
         super().__init__(adapter_id, "BROWSER", config)
         self.browser_type = self.config.get("browser_type", "chromium").lower()
-        self.headless = self.config.get("headless", True)
+        self.headless = self.config.get("headless", False)
         self.sessions: Dict[str, Dict[str, Any]] = {}
+        self._playwright = None
+        # Playwright's synchronous API is thread-affine. Keep browser objects on
+        # one worker even when FastAPI serves successive calls on different threads.
+        self._browser_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="ultron-browser")
 
     def initialize(self, config: Optional[Dict[str, Any]] = None) -> bool:
         if config:
@@ -48,9 +55,22 @@ class BrowserAccessAdapter(BaseAccessAdapter):
         return True
 
     def disconnect(self) -> bool:
+        return self._browser_executor.submit(self._disconnect_on_browser_thread).result()
+
+    def _disconnect_on_browser_thread(self) -> bool:
         for sid in list(self.sessions.keys()):
+            try:
+                self.sessions[sid]["browser"].close()
+            except Exception:
+                pass
             self.sessions[sid]["status"] = "CLOSED"
         self.sessions.clear()
+        if self._playwright is not None:
+            try:
+                self._playwright.stop()
+            except Exception:
+                pass
+            self._playwright = None
         self.is_connected = False
         self._last_health["status"] = "DISCONNECTED"
         return True
@@ -143,91 +163,163 @@ class BrowserAccessAdapter(BaseAccessAdapter):
             return True
 
     def execute(self, capability: str, params: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        return self._browser_executor.submit(
+            self._execute_on_browser_thread, capability, params or {}
+        ).result()
+
+    def _execute_on_browser_thread(self, capability: str, params: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         params = params or {}
         if not self.is_connected:
             self.connect()
 
         if capability == "browser_launch":
-            session_id = f"sess_{datetime.datetime.now().strftime('%Y%m%d_%H%M%S')}_{len(self.sessions) + 1}"
+            session_id = f"sess_{datetime.datetime.now().strftime('%Y%m%d_%H%M%S_%f')}_{len(self.sessions) + 1}"
             initial_url = params.get("url", "about:blank")
             if initial_url != "about:blank":
                 self._validate_url(initial_url)
+            try:
+                from playwright.sync_api import sync_playwright
+                if self._playwright is None:
+                    self._playwright = sync_playwright().start()
+                engine = getattr(self._playwright, self.browser_type, None)
+                if engine is None:
+                    raise ValueError(f"Unsupported Playwright browser engine '{self.browser_type}'.")
+                browser = engine.launch(headless=self.headless)
+                context = browser.new_context()
+                page = context.new_page()
+                if initial_url != "about:blank":
+                    page.goto(initial_url, wait_until="domcontentloaded", timeout=30000)
+            except Exception as exc:
+                raise RuntimeError(f"Could not launch a real Playwright browser; verify the browser runtime is installed: {exc}") from exc
             session = {
                 "session_id": session_id,
                 "engine": self.browser_type,
-                "current_url": initial_url,
-                "tabs": [{"tab_id": "tab_1", "url": initial_url, "title": "New Tab"}],
+                "current_url": page.url,
+                "tabs": [{"tab_id": "tab_1", "url": page.url, "title": page.title() or "New Tab"}],
                 "active_tab": "tab_1",
                 "status": "OPEN",
                 "opened_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                "browser": browser,
+                "context": context,
+                "page": page,
             }
             self.sessions[session_id] = session
-            return {"status": "LAUNCHED", "session_id": session_id, "session": session}
+            return {"status": "LAUNCHED", "session_id": session_id, "session": self._public_session(session)}
 
         elif capability == "list_sessions":
-            return {"count": len(self.sessions), "sessions": list(self.sessions.values())}
+            for session in self.sessions.values():
+                self._sync_session(session)
+            return {"count": len(self.sessions), "sessions": [self._public_session(item) for item in self.sessions.values()]}
 
         elif capability == "navigate":
             session_id = params.get("session_id")
             url = params.get("url")
             if not session_id or session_id not in self.sessions:
                 # Auto-create if not specified
-                res = self.execute("browser_launch", {"url": url})
+                res = self._execute_on_browser_thread("browser_launch", {"url": url})
                 return res
             if not url:
                 raise ValueError("URL parameter is required for navigate.")
             validated_url = self._validate_url(url)
-            self.sessions[session_id]["current_url"] = validated_url
-            for t in self.sessions[session_id]["tabs"]:
-                if t["tab_id"] == self.sessions[session_id]["active_tab"]:
-                    t["url"] = validated_url
-                    t["title"] = f"Page: {urllib.parse.urlparse(validated_url).netloc}"
+            page = self.sessions[session_id]["page"]
+            page.goto(validated_url, wait_until="domcontentloaded", timeout=30000)
+            self._sync_session(self.sessions[session_id])
             return {
                 "status": "NAVIGATED",
                 "session_id": session_id,
-                "url": validated_url,
-                "title": f"Page: {urllib.parse.urlparse(validated_url).netloc}",
+                "url": page.url,
+                "title": page.title(),
             }
 
         elif capability == "inspect_dom":
             session_id = params.get("session_id")
             sess = self.sessions.get(session_id) if session_id else (list(self.sessions.values())[0] if self.sessions else None)
-            url = sess["current_url"] if sess else params.get("url", "about:blank")
+            if not sess:
+                return {"session_id": None, "status": "NO_ACTIVE_SESSION", "elements": []}
+            page = sess["page"]
+            elements = page.locator("a, button, input, textarea, select, [role=button]").evaluate_all(
+                "els => els.slice(0, 100).map(e => ({tag:e.tagName.toLowerCase(), text:(e.innerText||e.getAttribute('aria-label')||e.getAttribute('placeholder')||'').trim().slice(0,200), type:e.getAttribute('type'), name:e.getAttribute('name'), href:e.tagName==='A'?e.href:undefined}))"
+            )
             return {
-                "session_id": sess["session_id"] if sess else "ephemeral",
-                "url": url,
-                "title": f"DOM View: {url}",
-                "elements": [
-                    {"tag": "h1", "text": "ULTRON Universal Access Portal"},
-                    {"tag": "input", "name": "q", "type": "text"},
-                    {"tag": "button", "text": "Submit", "type": "submit"},
-                ],
+                "session_id": sess["session_id"],
+                "url": page.url,
+                "title": page.title(),
+                "page_text": page.locator("body").inner_text(timeout=10000)[:12000],
+                "elements": elements,
             }
 
         elif capability == "click_element":
-            selector = params.get("selector", "")
-            return {"status": "CLICKED", "selector": selector, "result": "Action completed successfully"}
+            sess = self._get_session(params.get("session_id"))
+            page = sess["page"]
+            selector = str(params.get("selector", "")).strip()
+            text = str(params.get("text", "")).strip()
+            if selector:
+                page.locator(selector).first.click(timeout=10000)
+            elif text:
+                page.get_by_text(text, exact=False).first.click(timeout=10000)
+            else:
+                raise ValueError("click_element requires a CSS selector or visible text.")
+            self._sync_session(sess)
+            return {"status": "CLICKED", "selector": selector or None, "text": text or None, "url": page.url, "title": page.title()}
 
         elif capability == "fill_form":
+            sess = self._get_session(params.get("session_id"))
+            page = sess["page"]
             fields = params.get("fields", {})
-            return {"status": "FILLED", "fields_count": len(fields), "result": "Inputs populated successfully"}
+            if not isinstance(fields, dict) or not fields or len(fields) > 30:
+                raise ValueError("fields must be a non-empty object with at most 30 selectors.")
+            for selector, value in fields.items():
+                if not isinstance(value, (str, int, float, bool)):
+                    raise ValueError(f"Form value for '{selector}' must be scalar text.")
+                page.locator(str(selector)).fill(str(value), timeout=10000)
+            submit_selector = str(params.get("submit_selector", "")).strip()
+            if submit_selector:
+                page.locator(submit_selector).click(timeout=10000)
+            self._sync_session(sess)
+            return {"status": "SUBMITTED" if submit_selector else "FILLED", "fields_count": len(fields), "url": page.url, "title": page.title()}
 
         elif capability == "take_screenshot":
-            session_id = params.get("session_id", "default")
+            sess = self._get_session(params.get("session_id"))
+            image_bytes = sess["page"].screenshot(type="jpeg", quality=75, full_page=False)
+            from PIL import Image
+            image = Image.open(io.BytesIO(image_bytes))
+            buffer = io.BytesIO()
+            image.save(buffer, format="JPEG", quality=75, optimize=True)
             return {
                 "status": "CAPTURED",
-                "session_id": session_id,
-                "format": "image/png",
-                "resolution": "1280x720",
-                "data_base64_sample": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+                "session_id": sess["session_id"],
+                "format": "image/jpeg",
+                "width": image.width,
+                "height": image.height,
+                "data_base64": base64.b64encode(buffer.getvalue()).decode("ascii"),
             }
 
         elif capability == "close_session":
             session_id = params.get("session_id")
             if session_id and session_id in self.sessions:
-                self.sessions.pop(session_id)
+                sess = self.sessions.pop(session_id)
+                try:
+                    sess["browser"].close()
+                except Exception:
+                    pass
                 return {"status": "CLOSED", "session_id": session_id}
             return {"status": "NOT_FOUND", "session_id": session_id}
 
         else:
             raise NotImplementedError(f"Browser capability '{capability}' is not recognized.")
+
+    def _get_session(self, session_id: Optional[str]) -> Dict[str, Any]:
+        session = self.sessions.get(str(session_id)) if session_id else next(iter(self.sessions.values()), None)
+        if not session or session.get("status") != "OPEN":
+            raise ValueError("No active browser session. Launch a browser session first.")
+        return session
+
+    @staticmethod
+    def _sync_session(session: Dict[str, Any]) -> None:
+        page = session["page"]
+        session["current_url"] = page.url
+        session["tabs"] = [{"tab_id": "tab_1", "url": page.url, "title": page.title()}]
+
+    @staticmethod
+    def _public_session(session: Dict[str, Any]) -> Dict[str, Any]:
+        return {key: value for key, value in session.items() if key not in {"browser", "context", "page"}}

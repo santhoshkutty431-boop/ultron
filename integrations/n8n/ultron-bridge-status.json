@@ -1,0 +1,104 @@
+{
+  "name": "ULTRON - Bridge Status (Read Only)",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "0ed14530-8cf8-45a6-bb72-c5909c720000",
+      "name": "Manual Test",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [240, 240]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 5
+            }
+          ]
+        }
+      },
+      "id": "0ed14530-8cf8-45a6-bb72-c5909c720001",
+      "name": "Every 5 Minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [240, 440]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "0ed14530-8cf8-45a6-bb72-c5909c720002",
+              "name": "ultron_base_url",
+              "value": "https://REPLACE-WITH-YOUR-ULTRON-HTTPS-HOST",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "0ed14530-8cf8-45a6-bb72-c5909c720003",
+      "name": "Set ULTRON URL",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [480, 340]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.ultron_base_url.replace(/\\/$/, '') + '/api/v1/bridge/status' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": false
+            }
+          },
+          "timeout": 15000
+        }
+      },
+      "id": "0ed14530-8cf8-45a6-bb72-c5909c720004",
+      "name": "Read ULTRON Bridge Status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [720, 340]
+    },
+    {
+      "parameters": {
+        "jsCode": "const s = $json;\nreturn [{ json: { system: s.project_name ?? 'ULTRON', version: s.version ?? null, git_head: s.git_head ?? null, branch: s.active_branch ?? null, working_tree_clean: s.working_tree_clean ?? null, tests_in_inventory: s.total_tests ?? null, active_tasks: s.active_tasks_count ?? null, pending_approvals: s.pending_approvals_count ?? null, database_engine: s.database_engine ?? null, providers: s.providers_status ?? {}, checked_at: s.timestamp ?? new Date().toISOString(), source: 'authenticated ULTRON Bridge status endpoint' } }];"
+      },
+      "id": "0ed14530-8cf8-45a6-bb72-c5909c720005",
+      "name": "Format Status Summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [960, 340]
+    }
+  ],
+  "connections": {
+    "Manual Test": {
+      "main": [[{"node": "Set ULTRON URL", "type": "main", "index": 0}]]
+    },
+    "Every 5 Minutes": {
+      "main": [[{"node": "Set ULTRON URL", "type": "main", "index": 0}]]
+    },
+    "Set ULTRON URL": {
+      "main": [[{"node": "Read ULTRON Bridge Status", "type": "main", "index": 0}]]
+    },
+    "Read ULTRON Bridge Status": {
+      "main": [[{"node": "Format Status Summary", "type": "main", "index": 0}]]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Calcutta"
+  },
+  "versionId": "0ed14530-8cf8-45a6-bb72-c5909c720006",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

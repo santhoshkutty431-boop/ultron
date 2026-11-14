@@ -100,8 +100,17 @@ class GuardianService:
             )
 
         # 3. Classify Operation Risk
-        is_destructive = any(kw in action_lower for kw in self.DESTRUCTIVE_KEYWORDS)
-        is_external = any(kw in action_lower for kw in self.EXTERNAL_KEYWORDS)
+        # Match whole operation words. A substring match incorrectly classified
+        # harmless diagnostics such as "system information" as destructive
+        # because "information" contains "format".
+        def has_operation_keyword(keywords: List[str]) -> bool:
+            return any(
+                re.search(rf"(?<!\w){re.escape(keyword)}(?!\w)", action_lower)
+                for keyword in keywords
+            )
+
+        is_destructive = has_operation_keyword(self.DESTRUCTIVE_KEYWORDS)
+        is_external = has_operation_keyword(self.EXTERNAL_KEYWORDS)
 
         # Check context or parameters for risk level
         ctx_risk = (context or {}).get("risk_level", "").lower()
@@ -137,6 +146,7 @@ class GuardianService:
         is_owner_authorized: bool = False,
         via_gateway: bool = True,
         context: Optional[Dict[str, Any]] = None,
+        approver_id: Optional[str] = None,
     ) -> GuardianEvaluationResult:
         """
         Deep semantic evaluation of an actual tool operation at the execution boundary.
@@ -182,7 +192,8 @@ class GuardianService:
                 )
 
         # 4. Agent Self-Approval Prevention
-        if is_owner_authorized and not self.can_approve(agent_id, tool_id):
+        effective_approver = approver_id or (context or {}).get("owner_id") or (context or {}).get("approver_id") or agent_id
+        if is_owner_authorized and not self.can_approve(effective_approver, tool_id):
             return GuardianEvaluationResult(
                 GuardianDecision.DENY,
                 [f"SECURITY_VIOLATION: Agent '{agent_id}' attempted to self-approve a Section 20 restricted operation."],

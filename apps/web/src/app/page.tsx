@@ -27,6 +27,7 @@ import UniversalAccessView from "@/components/UniversalAccessView";
 import SkillKingdomDashboardView from "@/components/SkillKingdomDashboardView";
 import CommandCentreView from "@/components/CommandCentreView";
 import JarvisPrimaryInterface from "@/components/JarvisPrimaryInterface";
+import UltronFloatingOverlay from "@/components/UltronFloatingOverlay";
 import OwnerAuthGate from "@/components/OwnerAuthGate";
 import type { Project, SystemHealth } from "@creator-os/shared-types";
 import { ShieldCheck, Video, Scissors, Film, Clock, Sparkles } from "lucide-react";
@@ -212,6 +213,7 @@ function DashboardWorkspace() {
           )}
         </main>
       </div>
+      <UltronFloatingOverlay />
     </div>
   );
 }

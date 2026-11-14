@@ -42,6 +42,11 @@ class ChatMessageRequest(BaseModel):
     image_base64: Optional[str] = Field(None, description="Optional attached image base64 data for vision analysis")
     file_name: Optional[str] = Field(None, description="Optional attached file name")
     file_content_base64: Optional[str] = Field(None, description="Optional attached file content base64")
+    execution_mode: str = Field(
+        default="execute",
+        pattern="^(execute|plan)$",
+        description="Execute eligible local capability calls through the agent runtime, or only create a plan.",
+    )
 
 
 class StopMissionRequest(BaseModel):
@@ -155,6 +160,7 @@ async def chat_with_jarvis(request: ChatMessageRequest, db: Session = Depends(ge
             image_base64=request.image_base64,
             file_name=request.file_name,
             file_content_base64=request.file_content_base64,
+            execution_mode=request.execution_mode,
             db=db,
         )
     except Exception as e:

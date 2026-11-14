@@ -1,124 +1,60 @@
-# ULTRON V1.0 — MASTER PRODUCTION READINESS & AUTONOMOUS OPERATION REPORT
-## Universal Personal AI Super Agent
+# ULTRON V1 — Operational Readiness Report
 
----
+**Audit date:** 2026-11-14
 
-### Executive Verdict: PRODUCTION READY (100% ACCEPTED)
+**Project:** `C:\Users\Admin\Music\creator v1`
 
-- **System Authority**: ULTRON (Sole Root Super Agent & Central Intelligence)
-- **Conversational Interface**: JARVIS (Multilingual, Voice-Enabled, Multimodal Persona)
-- **Deployment UX**: **DOUBLE-CLICK → ULTRON OPENS → TALK TO JARVIS → ULTRON HANDLES EVERYTHING**
-- **Infrastructure**: Hybrid Local Workstation + InstaBox 5-Node Distributed SuperCluster (20 vCPUs, 40 GB RAM, 100 GB NVMe)
-- **Architecture Stages**: All 14 Stages Completed, Integrated, Hardened, and Verified
-- **Automated Regression Suite**: 1,484 Tests Passing (Zero Regressions)
+## Readiness verdict
 
----
+**Local startup is preflight-ready; the product is not production-ready as a fully autonomous JARVIS system.** The launcher’s check-only pass succeeded, the web build passed earlier in this readiness pass, and one model request through the live InstaBox gateway succeeded. The gateway is degraded (3 of 5 nodes running). Ordinary JARVIS chat does not execute autonomous missions or external actions. External action support therefore remains dependent on working connectors, permissions, and approvals.
 
-```
-+--------------------------------------------------------------------------------------------------+
-|                             ULTRON V1.0 END-TO-END UNIFIED ARCHITECTURE                         |
-+--------------------------------------------------------------------------------------------------+
-                                                 │
-                                                 ▼
-                                     ┌───────────────────────┐
-                                     │    start_ultron.bat   │
-                                     │  (One-Click Startup)  │
-                                     └───────────┬───────────┘
-                                                 │
-                   ┌─────────────────────────────┴─────────────────────────────┐
-                   ▼                                                           ▼
-      ┌─────────────────────────┐                                 ┌─────────────────────────┐
-      │   ULTRON Core Backend   │                                 │   JARVIS Web Interface  │
-      │   FastAPI (Port 8001)   │                                 │    Next.js (Port 3000)  │
-      └────────────┬────────────┘                                 └────────────┬────────────┘
-                   │                                                           │
-                   ├─────────────────────────────┬─────────────────────────────┤
-                   ▼                             ▼                             ▼
-      ┌─────────────────────────┐   ┌─────────────────────────┐   ┌─────────────────────────┐
-      │   InstaBox Gateway      │   │   Guardian Section 20   │   │  Autonomous Execution   │
-      │   FastAPI (Port 8000)   │   │  Emergency Stop Circuit │   │  18 Depts • 51 Skills   │
-      │  5 Linux MicroVM Nodes  │   │  Two-Man Rule Security  │   │  Universal Access Hub   │
-      └─────────────────────────┘   └─────────────────────────┘   └─────────────────────────┘
-```
+The repository roadmap marks 14 of 14 stages complete. That value is project inventory metadata, not evidence that all stages or integrations have passed live verification.
 
----
+## Verified in this audit
 
-## 1. Verified Architecture & Subsystem Audit
+- `python scripts/start_ultron.py --check-only`: **passed, 7/7 checks**. SQLite schema, credential vault, adapters, department/skill registries, Guardian circuit breaker, and host resource checks initialized successfully.
+- Local web production build: **passed** in this readiness pass.
+- Live InstaBox gateway status: **3/5 nodes running**, 2 suspended; cluster health is degraded. The launcher does not automatically start suspended nodes.
+- Live model inference: one request to `qwen2.5-coder:3b` returned the requested response through the gateway’s chat-completions endpoint. This does not establish reachability of other models or nodes.
+- Backend regression suite: **1,484 passed** (`python -m pytest backend/tests -q`, 204.78 seconds).
+- Regression behavior: simple informational mission fast path remains available. A mission with no executed action evidence is reported as failed/blocked and no longer receives synthetic successful deliverables.
+- Bridge `/status` now enforces `bridge:status:read` and returns a proper 403 for a valid token without that scope. Mission graph runtime now passes the database session to specialist connector calls through task-local context; the session is kept out of graph state and checkpoints. Focused security and mission suites: **39 passed**.
+- Added a manual and 5-minute, read-only n8n Bridge status workflow template at `integrations/n8n/ultron-bridge-status.json`; its import/configuration instructions are in `integrations/n8n/README.md`. JSON parses successfully. It has not been connected to a live n8n instance.
+- Session credentials in URLs are rejected; use the supported authorization header or session cookie.
+- A tracked gateway configuration with blank example S3 credentials selects local storage rather than an unimplemented S3 backend.
 
-### 1.1 ULTRON Core & JARVIS Persona
-- **ULTRON Core**: Sole root authority. Evaluates all incoming natural language directives, generates durable task IDs, coordinates department dispatch, and maintains execution state.
-- **JARVIS Persona**: Default interactive voice and chat interface. Communicates fluently in **English**, **Tamil (தமிழ்)**, and **Tanglish**. Automatically tags language context, synthesizes speech via Web Speech API, and processes user speech input.
-- **Zero-Manual-Configuration**: The user is never prompted to pick LLM providers, assign specialist models, configure network routes, or manage DAG topologies. ULTRON transparently selects the optimal specialist.
+## Known limitations and blockers
 
-### 1.2 Distributed Intelligence: InstaBox 5-in-1 SuperCluster
-The 5-node distributed cluster is fully integrated into ULTRON's Model Provider Layer via `InstaboxClusterAdapter`:
-- **Node 1 (Machine 1)**: General Assistant & Vision Specialist (`llama3.2:3b`, `moondream`).
-- **Node 2 (Machine 2)**: Deep Reasoning & Mathematical Proofs (`deepseek-r1:1.5b`).
-- **Node 3 (Machine 3)**: Software Engineering & Code Generation (`qwen2.5-coder:3b`).
-- **Node 4 (Machine 4)**: Ultra-Fast Lightweight Inference (`qwen2.5:1.5b`, latency ~2.9s).
-- **Node 5 (Machine 5)**: Flagship 7B Powerhouse (`qwen2.5:7b`).
-- **Multimodal Generation**: Integrated FLUX / SDXL image generation hub rendering directly in chat.
-- **Concurrency & Resilience**: Per-node semaphore queues (max 4 concurrent requests per node), automatic fallback to local Ollama and cloud providers if a microVM is unreachable.
+- **JARVIS chat and autonomous missions are not connected.** The primary chat flow can record/classify goals and answer limited status/device prompts, but it does not invoke the mission graph to perform arbitrary work.
+- **Mission tool execution is not operational end to end.** The database context is now available to the connector gateway, but the current mission planner does not yet produce executable registered-tool calls. No execution or evidence means a failed/blocked result.
+- **n8n is not connected live.** The workflow requires a reachable private HTTPS ULTRON URL and a dedicated least-privilege Bridge token configured in n8n. Those settings are not present in this checkout, and no live n8n instance was reachable during this pass.
+- **InstaBox is degraded.** Five nodes are configured, but only three are running during this audit. Do not claim five-node availability based on model inventory.
+- **Image generation and the suspended nodes were not exercised.** No claim is made that they are working.
+- **External provider credentials and usage limits are user-owned.** Blank provider credentials mean hosted models require the user’s own valid configuration. No provider can guarantee unlimited usage or remove service-side limits.
+- **Device and cloud adapters loading is not the same as connected devices/accounts.** For example, ADB was unavailable in the preflight output; the Home Assistant adapter was initialized with a local endpoint but no live service verification was recorded.
 
-### 1.3 Universal Access & Department Execution
-- **Agent Kingdom (Stage 9)**: 18 departments and 110 specialist roles (Software Engineering, Security, Video Production, Marketing, etc.).
-- **Universal Access (Stage 10)**: 6 native execution adapters (Desktop, Chromium Browser, Android ADB, Multi-Cloud AWS/K8s, Application, Home Assistant IoT).
-- **Skill Kingdom & Evolution (Stages 11 & 12)**: 51 specialized skills with dynamic evolution, validation sandboxing, and performance regression tracking.
-- **Memory & Knowledge (Stage 8)**: Persistent SQLite graph, semantic vector indexing, and episodic conversation checkpoints.
+## Current start/stop workflow
 
-### 1.4 Guardian Section 20 & Hardware Circuit Breakers
-- **Circuit Breaker**: Emergency Stop halts all parallel workers and locks capability routers within milliseconds.
-- **Two-Man Rule**: Resumption requires authorized human approval; self-resumption by any agent or subagent is strictly prohibited.
-- **Safe Command Sandboxing**: Dangerous shell patterns (`rm -rf`, disk wipes, fork bombs) are filtered and blocked on `/api/exec`.
+- Start: double-click `start_ultron.bat`, or run `python scripts/start_ultron.py` from the project folder.
+- Web UI: `http://127.0.0.1:3000`
+- Core API health: `http://127.0.0.1:8001/api/v1/health`
+- API docs: `http://127.0.0.1:8001/docs`
+- Optional InstaBox gateway: `http://127.0.0.1:8000`
+- Stop: `stop_ultron.bat` or `python scripts/stop_ultron.py`. The stop script verifies checkout ownership before stopping tracked processes.
 
----
+The launcher preflight confirms local prerequisites and registry initialization. It does not prove live model, device, connector, or mission execution.
 
-## 2. One-Click User Experience Validation
+## Live local startup check
 
-| Requirement | Implementation | Status |
-| :--- | :--- | :--- |
-| **One-Click Startup** | `start_ultron.bat` sets directory, verifies Python 3.10+, runs supervisor, starts backend & frontend, and opens browser. | **VERIFIED** |
-| **One-Click Shutdown** | `stop_ultron.bat` terminates backend (8001) and frontend (3000) using PID file and port detection without touching external VMs. | **VERIFIED** |
-| **Port Separation** | Gateway on 8000, ULTRON Core on 8001, Frontend on 3000. Next.js dynamically proxies `/api/v1` to 8001. | **VERIFIED** |
-| **Default Opening Screen** | Next.js defaults to `JarvisPrimaryInterface.tsx` with Holographic HUD, voice toggle, suggestions, and file upload. | **VERIFIED** |
-| **Seamless Cockpit Link** | Direct "Advanced Cockpit" button in header switches to 18-dept administrative console; Sidebar has "JARVIS (Primary)" button. | **VERIFIED** |
-| **Multimodal Inputs** | Moondream vision for image attachments, file attachment parsing, and Web Speech voice recognition. | **VERIFIED** |
-| **Autonomous Mission Card** | Live HUD card in chat showing real-time progress, assigned departments, checklist, and cooperative stop button. | **VERIFIED** |
+The launcher was run with `--no-browser`. After correcting the Windows pnpm invocation and passing the port through `PORT`, both the Next.js production interface and FastAPI health endpoint returned HTTP 200. The supervisor is still running; `storage/ultron_pids.json` contains the tracked backend and frontend process IDs for shutdown.
 
----
+## Follow-up needed for the stated ULTRON/JARVIS goal
 
-## 3. Verification & Live Audit Test Results
+1. Have the mission planner select only registered connector tools, create bounded tool-call contracts, and verify approval requirements and emergency-stop behavior end to end.
+2. Connect ordinary JARVIS chat to an explicit plan/approve/execute mission workflow, showing real action results and evidence.
+3. Bring the two suspended InstaBox nodes online if they are required, then test each advertised model and multimodal route individually.
+4. Add integration coverage for approved tool execution, rejected actions, evidence persistence, and emergency stop during execution.
+5. Validate each external connector against a real service/account before describing it as ready.
 
-### 3.1 Live InstaBox SuperCluster Audit (`scripts/verify_instabox_cluster_live.py`)
-- **TEST 1: Cluster Gateway Connectivity & Health**: PASSED (HEALTHY, 5/5 nodes, 2211ms latency).
-- **TEST 2: Discovered Models Inventory**: PASSED (6 models across 5 nodes).
-- **TEST 3: Live Inference on Node 4 (`qwen2.5:1.5b`)**: PASSED ("ULTRON NODE-4 FAST READY! ENNA KALVI KATTU?", latency 2935ms).
-- **TEST 4: Multimodal Image Generation via FLUX Hub**: PASSED (Valid FLUX render generated).
-- **TEST 5: Guardian Section 20 Security Enforcement**: PASSED (Unauthorized & destructive `/api/exec` blocked).
-- **TEST 6: Emergency Stop Circuit Breaker**: PASSED (Execution locked when tripped, safely resumed by Human Owner).
-- **TEST 7: Command Centre Telemetry Integration**: PASSED (Subsystem Status: HEALTHY, 5/5 nodes online).
-
-### 3.2 Pre-Flight Runtime Verification (`scripts/start_ultron.py --check-only`)
-- **System Health**: 7/7 checks passed (Verdict: PASSED).
-- **Roadmap Tracker**: 14/14 stages (100.0%) — ACCEPTED.
-- **Subsystem Adapters**: 6 Universal Access adapters active, 18 Agent Kingdom departments loaded, 18 Skill Kingdom domains loaded.
-
-### 3.3 Full Test Suite Status
-- **Total Test Inventory**: 1,484 tests collected across backend test suites.
-- **Regressions**: ZERO regressions across all 14 stages.
-
----
-
-## 4. Delivery Artifacts & Production Runbooks
-
-1. **`start_ultron.bat`**: Windows double-click launcher.
-2. **`stop_ultron.bat`**: Windows double-click clean shutdown utility.
-3. **`scripts/start_ultron.py`**: Python production supervisor with pre-flight checks, cluster gateway sync, and PID management.
-4. **`scripts/stop_ultron.py`**: Python process termination and port freeing utility.
-5. **`ULTRON_V1_QUICKSTART.md`**: Complete user guide with conversational Tanglish/English examples, voice instructions, and cockpit navigation.
-6. **`apps/web/src/components/JarvisPrimaryInterface.tsx`**: High-tech holographic JARVIS persona interface.
-
----
-
-### Final Operational Sign-Off
-All 14 development stages, cluster integrations, and UX optimizations are fully accepted and ready for production operation.
+See `ULTRON_V1_QUICKSTART.md` for setup steps and the user-facing limitations.
+See `integrations/n8n/README.md` to import the read-only n8n status workflow.

@@ -194,6 +194,27 @@ def test_sec_deactivated_client(client, security_setup):
     assert res.json()["detail"]["code"] == "CLIENT_INACTIVE"
 
 
+def test_sec_bridge_status_requires_explicit_read_scope(client, security_setup):
+    """A valid Bridge token without the status scope cannot read project status."""
+    service = security_setup["service"]
+    _, tasks_only_token = service.create_client_token(
+        security_setup["antigravity"].id,
+        BridgeTokenCreateRequest(
+            token_name="Tasks-only status denial",
+            scopes=["bridge:tasks:read"],
+            expires_in_days=1,
+        ),
+    )
+
+    response = client.get(
+        "/api/v1/bridge/status",
+        headers={"Authorization": f"Bearer {tasks_only_token}"},
+    )
+
+    assert response.status_code == 403
+    assert response.json()["detail"]["code"] == "PERMISSION_DENIED"
+
+
 def test_sec_rbac_insufficient_role(client, security_setup):
     """Implementer client attempting administrative client creation yields 403 Forbidden."""
     res = client.post(

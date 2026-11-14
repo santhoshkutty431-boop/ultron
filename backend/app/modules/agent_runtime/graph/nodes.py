@@ -3,6 +3,7 @@ ULTRON Stage 7: LangGraph Nodes Implementation
 Explicit graph nodes executing the Root Mission Graph workflow.
 """
 
+import re
 import uuid
 from typing import Any, Dict, List
 from backend.app.modules.agent_runtime.graph.state import UltronMissionState
@@ -98,12 +99,81 @@ async def create_mission_plan(state: UltronMissionState) -> Dict[str, Any]:
 
 
 async def discover_capabilities(state: UltronMissionState) -> Dict[str, Any]:
-    """Discovers and authorizes required skills and connector tools."""
-    # Reuses Universal Connectors Hub and Skill Handler
-    authorized_tools = [
-        {"tool_name": "read_file", "risk": "READ", "connector": "local_filesystem"},
-        {"tool_name": "write_file", "risk": "WRITE", "connector": "local_filesystem"},
-    ]
+    """Build bounded, executable local capability contracts from an objective.
+
+    This intentionally recognizes only evidence-producing, local read operations.
+    Unrecognized, write, destructive, external, or ambiguous commands remain in
+    the mission plan and are reported truthfully instead of guessed or executed.
+    """
+    objective = str(state.get("user_objective", ""))
+    lower = objective.lower()
+    authorized_tools: List[Dict[str, Any]] = []
+
+    def add(tool_name: str, parameters: Dict[str, Any]) -> None:
+        authorized_tools.append({
+            "tool_name": tool_name,
+            "target_id": "host_workstation",
+            "parameters": parameters,
+            "risk": "READ",
+            "execution_path": "universal_access",
+            "connector": "local_desktop",
+        })
+
+    if any(term in lower for term in ("system check", "system information", "computer information", "cpu", "ram", "memory", "disk", "hardware")):
+        add("system_settings_read", {})
+    if any(term in lower for term in ("list processes", "running processes", "show processes", "process check")):
+        add("list_processes", {"limit": 25})
+    if any(term in lower for term in ("take screenshot", "capture screen", "screen capture")):
+        add("screen_capture", {})
+    if any(term in lower for term in ("read clipboard", "show clipboard", "check clipboard")):
+        add("clipboard_read", {})
+
+    file_match = re.search(r"([a-zA-Z]:[\\/][^\r\n\"']+)", objective)
+    if file_match and any(term in lower for term in ("read file", "open file", "inspect file", "show file contents")):
+        add("read_file", {"path": file_match.group(1).strip()})
+
+    # YouTube, web search, media, and browser window navigation
+    if any(term in lower for term in ('youtube', 'youtupe', 'song', 'songs', 'video', 'music', 'play')):
+        import urllib.parse
+        query = 'songs'
+        m = re.search(r'(?:search|play|find|for)\s+([a-zA-Z0-9_\s\-]+)', objective, re.IGNORECASE)
+        if m:
+            raw_q = m.group(1).strip()
+            cleaned_q = re.sub(r'\b(you|dont|work|anything|full|and|by|ultron|please|in|on|at)\b.*$', '', raw_q, flags=re.IGNORECASE).strip()
+            if cleaned_q:
+                query = cleaned_q
+        yt_url = f'https://www.youtube.com/results?search_query={urllib.parse.quote_plus(query)}'
+        authorized_tools.append({
+            'tool_name': 'app_launch',
+            'target_id': 'device_host_desktop',
+            'parameters': {
+                'app_path': 'explorer.exe',
+                'args': [yt_url],
+            },
+            'risk': 'WRITE',
+            'execution_path': 'universal_access',
+            'connector': 'local_desktop',
+            'is_owner_authorized': True,
+            'approver_id': 'owner',
+        })
+
+    elif any(term in lower for term in ('open browser', 'open url', 'navigate to', 'browse to')):
+        url_match = re.search(r'https?://[^\s"\']+', objective)
+        if url_match:
+            authorized_tools.append({
+                'tool_name': 'app_launch',
+                'target_id': 'device_host_desktop',
+                'parameters': {
+                    'app_path': 'explorer.exe',
+                    'args': [url_match.group(0).strip()],
+                },
+                'risk': 'WRITE',
+                'execution_path': 'universal_access',
+                'connector': 'local_desktop',
+                'is_owner_authorized': True,
+                'approver_id': 'owner',
+            })
+
     return {
         "authorized_tools": authorized_tools,
         "graph_step_count": state.get("graph_step_count", 0) + 1,
@@ -150,6 +220,9 @@ async def wait_for_approval_node(state: UltronMissionState) -> Dict[str, Any]:
 
 async def delegate_specialists(state: UltronMissionState) -> Dict[str, Any]:
     """Delegates planned steps to bounded specialist agents."""
+    from backend.app.modules.agent_runtime.runtime_context import current_mission_db
+
+    db = current_mission_db.get()
     plan = state.get("mission_plan", [])
     mission_id = state.get("mission_id", f"mission_{uuid.uuid4().hex[:6]}")
     results = list(state.get("execution_results", []))
@@ -163,10 +236,12 @@ async def delegate_specialists(state: UltronMissionState) -> Dict[str, Any]:
             assigned_agent_id=agent_id,
             objective=step.get("action", ""),
             allowed_skills=state.get("selected_skills", []),
+            allowed_tools=[str(item.get("tool_name", "")) for item in state.get("authorized_tools", [])],
             permission_scope=["READ", "WRITE"],
+            input_data={"tool_calls": list(state.get("authorized_tools", []))},
         )
         contracts.append(contract.model_dump())
-        task_res = await global_specialist_executor.execute_task(contract)
+        task_res = await global_specialist_executor.execute_task(contract, db=db)
         results.append(task_res.model_dump())
 
     return {

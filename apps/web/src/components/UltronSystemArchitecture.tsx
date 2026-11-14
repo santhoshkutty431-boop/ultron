@@ -40,7 +40,7 @@ const NODE_DETAILS: Record<string, NodeDetail> = {
     pillColor: "bg-blue-100 text-blue-800",
     stage: "Stage 1 & 9",
     risk: "Read-Stream",
-    desc: "Next.js 16 Web Dashboard, WebSocket streaming, and speech recognition (Whisper + Kokoro TTS). Supports English, Tamil, and Tanglish dialogue with JARVIS persona integration.",
+    desc: "Next.js web dashboard using browser speech recognition for mic input and browser/OS speechSynthesis voices for spoken replies. Voice controls support English, Indian English, and Tamil; speech services and installed voices vary by browser and device.",
   },
   edge: {
     icon: "ED",

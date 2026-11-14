@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     APP_VERSION: str = "0.1.0"
     APP_ENV: str = "development"
     DEBUG: bool = True
+    ULTRON_LOCAL_TRUSTED_MODE: bool = True
 
     API_PREFIX: str = "/api/v1"
     APP_BASE_URL: str = "http://localhost:3000"
@@ -80,6 +81,7 @@ class Settings(BaseSettings):
     INSTABOX_ENDPOINTS_PATH: str = "C:/Users/Admin/Music/instabox.sh/llm_endpoints.json"
     INSTABOX_TIMEOUT: float = 120.0
     INSTABOX_MAX_CONCURRENT_PER_NODE: int = 4
+    INSTABOX_NODE_RECOVERY_COOLDOWN_SECONDS: float = 60.0
 
     # Optional AI Providers (Default empty: truthful NOT_CONFIGURED state)
     TEXT_MODEL_PROVIDER: Optional[str] = None

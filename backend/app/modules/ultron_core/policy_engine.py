@@ -5,6 +5,7 @@ plan validation, and emergency stop mechanisms.
 """
 
 from enum import Enum
+import re
 from typing import Any, Dict, List, Optional
 from sqlalchemy.orm import Session
 
@@ -21,7 +22,7 @@ class PolicyEngine:
 
     DESTRUCTIVE_KEYWORDS = [
         "delete", "remove", "drop", "destroy", "truncate", "wipe", "format",
-        "rm -rf", "kill", "purge", "uninstall", "unlink",
+        "rm", "rf", "kill", "purge", "uninstall", "unlink",
     ]
 
     EXTERNAL_KEYWORDS = [
@@ -43,17 +44,23 @@ class PolicyEngine:
         Ensures skill text or connector responses cannot manipulate or inject lower risk levels.
         """
         op = (operation_name or "").lower().strip()
+        # Normalise snake_case / kebab-case into space-separated tokens so that
+        # word-boundary anchors work correctly on names like "create_new_file".
+        op_tokens = re.sub(r"[_\-]", " ", op)
+
+        def _has_kw(keywords):
+            return any(re.search(rf"(?<!\w){re.escape(kw)}(?!\w)", op_tokens) for kw in keywords)
 
         # Check Destructive First
-        if any(kw in op for kw in self.DESTRUCTIVE_KEYWORDS):
+        if _has_kw(self.DESTRUCTIVE_KEYWORDS):
             return RiskLevel.DESTRUCTIVE
 
         # Check External Action
-        if any(kw in op for kw in self.EXTERNAL_KEYWORDS):
+        if _has_kw(self.EXTERNAL_KEYWORDS):
             return RiskLevel.EXTERNAL_ACTION
 
         # Check Write Action
-        if any(kw in op for kw in self.WRITE_KEYWORDS):
+        if _has_kw(self.WRITE_KEYWORDS):
             return RiskLevel.WRITE
 
         # Default to READ

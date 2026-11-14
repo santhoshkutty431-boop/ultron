@@ -59,6 +59,10 @@ When an InstaBox-compatible gateway is available at `http://127.0.0.1:8000`, ULT
 
 The primary chat path can accept a message, classify or record a goal, and return the supported status/device responses. It does **not** currently run the autonomous mission graph or execute external actions from ordinary chat. Mission submissions with no real tool execution evidence now end as failed/blocked; they must not be treated as completed work. Use provider and connector test actions to verify those integrations independently, and inspect approvals and evidence before relying on an external action.
 
+## Optional n8n status integration
+
+An importable, read-only n8n workflow is provided in `integrations/n8n/ultron-bridge-status.json`. Follow `integrations/n8n/README.md` to set the reachable ULTRON HTTPS base URL and configure an n8n Header Auth credential backed by a dedicated Bridge token with only `bridge:status:read`. The workflow reads status only; it does not execute missions or tools. A live n8n connection has not been configured in this checkout.
+
 ## Stop ULTRON
 
 Use `stop_ultron.bat` or press Ctrl+C in the launcher window. Shutdown only stops tracked processes that still verify as belonging to this checkout; it does not scan and kill unrelated applications based on port numbers.

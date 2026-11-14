@@ -160,6 +160,13 @@ class InstaboxClusterAdapter(BaseModelProviderAdapter):
             }
             for i in range(1, 6)
         }
+        # Failed nodes are temporarily avoided. A successful gateway health check
+        # clears the cooldown so recovered machines can rejoin automatically.
+        self._node_retry_after: Dict[str, float] = {}
+        self._node_recovery_counts: Dict[str, int] = {f"node-{i}": 0 for i in range(1, 6)}
+        self.node_recovery_cooldown_seconds = float(
+            getattr(settings, "INSTABOX_NODE_RECOVERY_COOLDOWN_SECONDS", 60.0)
+        )
 
         # Active nodes cache
         self._nodes: List[Dict[str, Any]] = self._load_local_endpoints() or DEFAULT_CLUSTER_NODES
@@ -233,6 +240,29 @@ class InstaboxClusterAdapter(BaseModelProviderAdapter):
             target_url = gateway_url
 
         return target_url, raw_model, target_node_id
+
+    def _fallback_targets(self, raw_model: str, failed_node_id: str) -> List[Tuple[str, str]]:
+        """Return at most two other configured nodes that advertise this exact model."""
+        now = time.time()
+        candidates: List[Tuple[str, str]] = []
+        for node in self._nodes:
+            node_id = str(node.get("node_id", ""))
+            if not node_id or node_id == failed_node_id:
+                continue
+            retry_after = self._node_retry_after.get(node_id, 0.0)
+            if retry_after > now:
+                continue
+            models = {
+                str(node.get(key)).lower()
+                for key in ("primary_model", "secondary_model", "vision_model")
+                if node.get(key)
+            }
+            if raw_model.lower() not in models:
+                continue
+            endpoint = node.get("openai_endpoint")
+            if endpoint:
+                candidates.append((node_id, str(endpoint)))
+        return candidates[:2]
 
     # ─────────────────────────────────────────────────────────────────────────
     # Message Formatting & Vision
@@ -317,13 +347,6 @@ class InstaboxClusterAdapter(BaseModelProviderAdapter):
         target_url, raw_model, node_id = self._resolve_target_endpoint(request.model_id)
         is_vision = "moondream" in raw_model or "vision" in raw_model
 
-        # 2. Acquire per-node semaphore to prevent CPU saturation
-        sem = self._node_semaphores.get(node_id, self._node_semaphores["node-5"])
-        telem = self._node_telemetry.get(node_id, self._node_telemetry["node-5"])
-
-        telem["active_concurrency"] += 1
-        telem["total_requests"] += 1
-
         payload: Dict[str, Any] = {
             "model": raw_model,
             "messages": self._convert_messages(request.messages, is_vision=is_vision),
@@ -335,68 +358,96 @@ class InstaboxClusterAdapter(BaseModelProviderAdapter):
         if request.stop_sequences:
             payload["stop"] = request.stop_sequences
 
-        async with sem:
+        # Try the gateway route first, then one eligible direct node at a time.
+        # Bound the retry count to avoid retry storms and duplicate tool actions.
+        fallbacks = [] if "@" in request.model_id else self._fallback_targets(raw_model, node_id)
+        if self._node_retry_after.get(node_id, 0.0) > time.time() and fallbacks:
+            # While the preferred node is cooling down, skip another failed
+            # gateway attempt and use a compatible direct node immediately.
+            targets = fallbacks
+        else:
+            targets = [(node_id, target_url)] + fallbacks
+        last_error: Optional[Exception] = None
+        data: Optional[Dict[str, Any]] = None
+        successful_node = node_id
+        for attempt_node, attempt_url in targets:
+            telem = self._node_telemetry.get(attempt_node)
+            if not telem:
+                continue
+            telem["active_concurrency"] += 1
+            telem["total_requests"] += 1
+            sem = self._node_semaphores.get(attempt_node, self._node_semaphores["node-5"])
             try:
-                async with httpx.AsyncClient(timeout=self.timeout) as client:
-                    resp = await client.post(target_url, json=payload)
-                    if resp.status_code != 200:
-                        telem["failed_requests"] += 1
-                        raise httpx.HTTPStatusError(f"HTTP {resp.status_code}: {resp.text}", request=resp.request, response=resp)
-
-                    data = resp.json()
-
-                latency_ms = int((time.time() - start_time) * 1000)
-
-                # Update telemetry
-                telem["successful_requests"] += 1
-                telem["last_latency_ms"] = latency_ms
-                telem["total_latency_ms"] += latency_ms
-                telem["avg_latency_ms"] = round(telem["total_latency_ms"] / max(telem["successful_requests"], 1), 1)
+                async with sem:
+                    async with httpx.AsyncClient(timeout=self.timeout) as client:
+                        resp = await client.post(attempt_url, json=payload)
+                        if resp.status_code != 200:
+                            raise httpx.HTTPStatusError(
+                                f"HTTP {resp.status_code}: {resp.text}",
+                                request=resp.request,
+                                response=resp,
+                            )
+                        data = resp.json()
+                successful_node = attempt_node
+                self._node_retry_after.pop(attempt_node, None)
                 telem["is_online"] = True
                 telem["last_seen_at"] = time.time()
-
-                choice = data.get("choices", [{}])[0]
-                raw_content = choice.get("message", {}).get("content", "")
-                clean_content, thinking = self._extract_reasoning_trace(raw_content)
-
-                usage_data = data.get("usage", {})
-                usage = TokenUsage(
-                    prompt_tokens=usage_data.get("prompt_tokens", 0),
-                    completion_tokens=usage_data.get("completion_tokens", 0),
-                    total_tokens=usage_data.get("total_tokens", 0),
-                )
-
-                tool_calls: List[ToolCallProposal] = []
-                for tc in choice.get("message", {}).get("tool_calls", []):
-                    tool_calls.append(self.normalize_tool_call(tc))
-
-                routing_rationale = (
-                    f"InstaBox Cluster routed '{request.model_id}' -> Node: {node_id} "
-                    f"(model: {raw_model}, latency: {latency_ms}ms)"
-                )
-                if thinking:
-                    routing_rationale += f" [DeepSeek reasoning trace preserved]"
-
-                return ModelResponse(
-                    content=clean_content or raw_content,
-                    model_id=raw_model,
-                    provider_id=self.provider_id,
-                    tool_calls=tool_calls,
-                    usage=usage,
-                    finish_reason=choice.get("finish_reason", "stop"),
-                    latency_ms=latency_ms,
-                    estimated_cost=0.0,  # Self-hosted microVMs: zero external API cost
-                    is_fallback=False,
-                    routing_rationale=routing_rationale,
-                )
-
+                break
             except Exception as exc:
+                last_error = exc
                 telem["failed_requests"] += 1
-                norm_err = self.normalize_error(exc, model_id=request.model_id)
-                logger.error("InstaBox Cluster generation error on %s: %s", node_id, norm_err)
-                raise norm_err
+                telem["is_online"] = False
+                self._node_retry_after[attempt_node] = time.time() + self.node_recovery_cooldown_seconds
+                logger.warning("InstaBox node request failed on %s; trying eligible fallback if available", attempt_node)
             finally:
                 telem["active_concurrency"] = max(0, telem["active_concurrency"] - 1)
+
+        if data is None:
+            norm_err = self.normalize_error(last_error or RuntimeError("No eligible InstaBox model node"), model_id=request.model_id)
+            logger.error("InstaBox Cluster generation failed for %s: %s", request.model_id, norm_err)
+            raise norm_err
+
+        latency_ms = int((time.time() - start_time) * 1000)
+        telem = self._node_telemetry[successful_node]
+        telem["successful_requests"] += 1
+        telem["last_latency_ms"] = latency_ms
+        telem["total_latency_ms"] += latency_ms
+        telem["avg_latency_ms"] = round(telem["total_latency_ms"] / max(telem["successful_requests"], 1), 1)
+
+        choice = data.get("choices", [{}])[0]
+        raw_content = choice.get("message", {}).get("content", "")
+        clean_content, thinking = self._extract_reasoning_trace(raw_content)
+        usage_data = data.get("usage", {})
+        usage = TokenUsage(
+            prompt_tokens=usage_data.get("prompt_tokens", 0),
+            completion_tokens=usage_data.get("completion_tokens", 0),
+            total_tokens=usage_data.get("total_tokens", 0),
+        )
+        tool_calls = [
+            self.normalize_tool_call(tc)
+            for tc in choice.get("message", {}).get("tool_calls", [])
+        ]
+        routing_rationale = (
+            f"InstaBox Cluster routed '{request.model_id}' -> Node: {successful_node} "
+            f"(model: {raw_model}, latency: {latency_ms}ms)"
+        )
+        if successful_node != node_id:
+            self._node_recovery_counts[successful_node] = self._node_recovery_counts.get(successful_node, 0) + 1
+            routing_rationale += f" [self-recovered via fallback from {node_id}]"
+        if thinking:
+            routing_rationale += " [DeepSeek reasoning trace preserved]"
+        return ModelResponse(
+            content=clean_content or raw_content,
+            model_id=raw_model,
+            provider_id=self.provider_id,
+            tool_calls=tool_calls,
+            usage=usage,
+            finish_reason=choice.get("finish_reason", "stop"),
+            latency_ms=latency_ms,
+            estimated_cost=0.0,
+            is_fallback=successful_node != node_id,
+            routing_rationale=routing_rationale,
+        )
 
     async def generate_stream(self, request: ModelRequest) -> AsyncIterator[ModelStreamChunk]:
         """Streaming generation through OpenAI-compatible cluster gateway."""
@@ -525,19 +576,23 @@ class InstaboxClusterAdapter(BaseModelProviderAdapter):
                     total_nodes = int(data.get("total_nodes", len(nodes) or len(self._node_telemetry)))
                     reported_running = data.get("running_nodes")
                     running_nodes = 0
+                    observed_node_ids = set()
                     for index, node in enumerate(nodes, start=1):
                         node_id = str(node.get("node_id") or node.get("id") or f"node-{index}")
                         if node_id.isdigit():
                             node_id = f"node-{node_id}"
+                        observed_node_ids.add(node_id)
                         is_running = bool(node.get("is_running", str(node.get("state", "")).lower() == "running"))
                         if is_running:
                             running_nodes += 1
                         if node_id in self._node_telemetry:
                             self._node_telemetry[node_id]["is_online"] = is_running
+                            if is_running:
+                                self._node_retry_after.pop(node_id, None)
                     if reported_running is not None:
                         running_nodes = int(reported_running)
                     for node_id in self._node_telemetry:
-                        if not any(str(node.get("node_id") or node.get("id") or "") == node_id for node in nodes):
+                        if node_id not in observed_node_ids:
                             self._node_telemetry[node_id]["is_online"] = False
                     return {
                         "status": "HEALTHY" if running_nodes >= total_nodes else "DEGRADED",
@@ -665,6 +720,10 @@ class InstaboxClusterAdapter(BaseModelProviderAdapter):
                 "avg_latency_ms": telem["avg_latency_ms"],
                 "active_concurrency": telem["active_concurrency"],
                 "is_online": telem["is_online"],
+                "cooldown_remaining_seconds": max(
+                    0, round(self._node_retry_after.get(nid, 0.0) - time.time(), 1)
+                ),
+                "recovered_requests": self._node_recovery_counts.get(nid, 0),
             })
 
         return {
@@ -683,6 +742,7 @@ class InstaboxClusterAdapter(BaseModelProviderAdapter):
             },
             "nodes": nodes_summary,
             "is_emergency_stopped": _is_emergency_stopped(),
+            "self_recovery": {"enabled": True, "max_fallback_nodes_per_request": 2},
             "timestamp": time.time(),
         }
 

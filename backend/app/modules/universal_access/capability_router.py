@@ -144,8 +144,10 @@ class CapabilityRouter:
                 requires_approval = False
 
         # 3. Guardian Section 20 Evaluation
-        # Caller-supplied approval_id or trusted server-side owner authorization satisfies policy gate.
-        is_authorized = bool(is_owner_authorized or (approval_id and str(approval_id).strip()))
+        # Only trusted server-side authorization is meaningful here. A caller-supplied
+        # string is not proof of approval; this router has no universal-access approval
+        # record to validate against, so approval_id alone must never unlock an action.
+        is_authorized = bool(is_owner_authorized)
         decision, reason = RiskEngine.evaluate_execution(
             risk_level=risk_level,
             is_tool_enabled=True,
@@ -168,7 +170,7 @@ class CapabilityRouter:
             is_approved=is_authorized,
             approval_id=approval_id,
             execution_status="PENDING",
-            parameters=redact_sensitive_data(params),
+            parameters=self._audit_parameters(capability, params),
             result_summary={},
         )
         db.add(audit_record)
@@ -198,7 +200,7 @@ class CapabilityRouter:
             duration_ms = (time.perf_counter() - start_time) * 1000
             audit_record.execution_status = "SUCCESS"
             audit_record.duration_ms = duration_ms
-            audit_record.result_summary = redact_sensitive_data(result)
+            audit_record.result_summary = self._audit_result(capability, result)
             db.commit()
             logger.info(f"Capability executed: {target_id}.{capability} in {duration_ms:.2f}ms (Risk: {risk_level})")
             return {
@@ -243,6 +245,36 @@ class CapabilityRouter:
             is_owner_authorized=is_owner_authorized,
             db=db,
         )
+
+    @staticmethod
+    def _audit_parameters(capability: str, params: Dict[str, Any]) -> Dict[str, Any]:
+        """Keep action shape in audit logs while dropping typed or pasted content."""
+        safe = redact_sensitive_data(params)
+        if capability in {"keyboard_input", "clipboard_write"} and "text" in safe:
+            safe["text_length"] = len(str(safe.pop("text", "")))
+        if capability in {"file_write", "write_file"} and "content" in safe:
+            safe["content_length"] = len(str(safe.pop("content", "")))
+        if capability == "fill_form" and "fields" in safe:
+            fields = safe.pop("fields", {})
+            safe["field_count"] = len(fields) if isinstance(fields, dict) else 0
+        return safe
+
+    @staticmethod
+    def _audit_result(capability: str, result: Dict[str, Any]) -> Dict[str, Any]:
+        """Never persist screenshots, clipboard text, or whole file contents in audit rows."""
+        safe = redact_sensitive_data(result)
+        if not isinstance(safe, dict):
+            return {"result_type": type(safe).__name__}
+        if "data_base64" in safe:
+            encoded = safe.pop("data_base64")
+            safe["image_bytes_approx"] = int(len(encoded) * 3 / 4) if isinstance(encoded, str) else 0
+        if "clipboard_text" in safe:
+            text = safe.pop("clipboard_text")
+            safe["clipboard_characters"] = len(str(text))
+        if "content" in safe:
+            content = safe.pop("content")
+            safe["content_characters"] = len(str(content))
+        return safe
 
     def list_audits(
         self,

@@ -143,7 +143,15 @@ class SuperAgentRuntimeService:
 
         # 3. Execute Graph with Thread Isolation
         config = {"configurable": {"thread_id": mission_id}}
-        final_state = await self.graph.ainvoke(initial_state, config=config)
+        # Keep the SQLAlchemy session in task-local runtime context. Putting it in
+        # graph state/config would expose a non-serializable live resource to the
+        # checkpointer and could leak it between concurrent missions.
+        from backend.app.modules.agent_runtime.runtime_context import current_mission_db
+        db_context_token = current_mission_db.set(db)
+        try:
+            final_state = await self.graph.ainvoke(initial_state, config=config)
+        finally:
+            current_mission_db.reset(db_context_token)
 
         # 4. Synchronize Final State with Ledger
         final_status_str = final_state.get("mission_status", MissionStatusEnum.COMPLETED.value)

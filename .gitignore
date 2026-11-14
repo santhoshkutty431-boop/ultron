@@ -61,3 +61,12 @@ scripts/scratch/
 .env.production
 *.pem
 *.key
+
+# Temporary runtimes and workspaces
+backend/app/modules/kingdom/workspaces/
+apps/web/.next-*
+scripts/scratch/
+
+apps/desktop/dist/
+apps/desktop/build/
+apps/desktop/*.spec

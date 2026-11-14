@@ -3,6 +3,7 @@ import io
 import os
 import pathlib
 import platform
+import shutil
 import subprocess
 from typing import Any, Dict, List, Optional
 import psutil
@@ -272,6 +273,10 @@ class DesktopAccessAdapter(BaseAccessAdapter):
         elif capability in ("file_write", "write_file"):
             file_path = params.get("file_path") or params.get("path", "")
             content = params.get("content", "")
+            if not isinstance(content, str):
+                raise ValueError("content must be a text string.")
+            if len(content.encode("utf-8")) > 5 * 1024 * 1024:
+                raise ValueError("Refusing to write more than 5 MiB in one desktop action.")
             append = bool(params.get("append", False))
             p = self._validate_path(file_path)
             p.parent.mkdir(parents=True, exist_ok=True)
@@ -285,62 +290,109 @@ class DesktopAccessAdapter(BaseAccessAdapter):
             p = self._validate_path(file_path)
             if not p.exists():
                 return {"status": "ALREADY_DELETED", "file_path": str(p)}
-            if p.is_file():
-                p.unlink()
-            elif p.is_dir():
-                import shutil
-                shutil.rmtree(p)
+            if not p.is_file():
+                raise PermissionError("Desktop file_delete removes files only; directory deletion is disabled.")
+            p.unlink()
             return {"status": "DELETED", "file_path": str(p)}
 
         elif capability == "clipboard_read":
-            text = ""
             try:
                 import pyperclip
                 text = pyperclip.paste()
-            except Exception:
-                text = params.get("mock_clipboard", "")
+            except Exception as exc:
+                raise RuntimeError(f"Clipboard read is unavailable on this desktop: {exc}") from exc
             return {"clipboard_text": text}
 
         elif capability == "clipboard_write":
             text = params.get("text", "")
+            if not isinstance(text, str):
+                raise ValueError("text must be a string.")
             try:
                 import pyperclip
                 pyperclip.copy(text)
-            except Exception:
-                pass
+                if pyperclip.paste() != text:
+                    raise RuntimeError("Clipboard verification did not match the requested text.")
+            except Exception as exc:
+                raise RuntimeError(f"Clipboard write is unavailable on this desktop: {exc}") from exc
             return {"status": "COPIED", "length": len(text)}
 
         elif capability == "screen_capture":
-            # Attempt PIL ImageGrab or generate verified screen state representation
+            # Return a real, reduced screenshot. Never report a fabricated fallback as a capture.
             try:
                 from PIL import ImageGrab
                 img = ImageGrab.grab()
+                img.thumbnail((1600, 1200))
                 buf = io.BytesIO()
-                img.save(buf, format="PNG")
+                img.save(buf, format="JPEG", quality=78, optimize=True)
                 b64 = base64.b64encode(buf.getvalue()).decode("utf-8")
                 return {
-                    "format": "image/png",
+                    "format": "image/jpeg",
                     "width": img.width,
                     "height": img.height,
-                    "data_base64_sample": b64[:120] + "...",
+                    "data_base64": b64,
                     "status": "CAPTURED",
                 }
             except Exception as e:
-                return {
-                    "format": "image/png",
-                    "status": "FALLBACK_INSPECTED",
-                    "resolution": "1920x1080",
-                    "platform": self.os_platform,
-                    "note": f"Headless screen inspected: {e}",
-                }
+                raise RuntimeError(f"Real desktop screen capture failed: {e}") from e
 
-        elif capability in ("keyboard_input", "mouse_event"):
-            return {
-                "status": "DISPATCHED",
-                "capability": capability,
-                "params": params,
-                "platform": self.os_platform,
-            }
+        elif capability == "keyboard_input":
+            import pyautogui
+
+            pyautogui.FAILSAFE = True
+            operation = str(params.get("operation", "write")).lower()
+            if operation == "write":
+                text = params.get("text", "")
+                if not isinstance(text, str) or len(text) > 4000:
+                    raise ValueError("keyboard_input write requires text of at most 4000 characters.")
+                interval = max(0.0, min(float(params.get("interval", 0.01)), 0.1))
+                pyautogui.write(text, interval=interval)
+                return {"status": "TYPED", "characters": len(text), "platform": self.os_platform}
+            if operation in ("press", "hotkey"):
+                raw_keys = params.get("keys", params.get("key", []))
+                keys = [raw_keys] if isinstance(raw_keys, str) else list(raw_keys)
+                if not keys or len(keys) > 6:
+                    raise ValueError("Provide between 1 and 6 key names.")
+                allowed_keys = set(pyautogui.KEYBOARD_KEYS)
+                normalized = [str(key).lower() for key in keys]
+                invalid = [key for key in normalized if key not in allowed_keys]
+                if invalid:
+                    raise ValueError(f"Unsupported key name(s): {', '.join(invalid)}")
+                if operation == "press":
+                    pyautogui.press(normalized)
+                else:
+                    pyautogui.hotkey(*normalized)
+                return {"status": "KEYS_SENT", "keys": normalized, "platform": self.os_platform}
+            raise ValueError("keyboard_input operation must be write, press, or hotkey.")
+
+        elif capability == "mouse_event":
+            import pyautogui
+
+            pyautogui.FAILSAFE = True
+            action = str(params.get("action", "click")).lower()
+            width, height = pyautogui.size()
+            x, y = int(params.get("x", -1)), int(params.get("y", -1))
+            if action in ("move", "click"):
+                if not (0 <= x < width and 0 <= y < height):
+                    raise ValueError(f"Coordinates must be inside the primary display ({width}x{height}).")
+                if action == "move":
+                    pyautogui.moveTo(x, y, duration=max(0.0, min(float(params.get("duration", 0.2)), 2.0)))
+                else:
+                    button = str(params.get("button", "left")).lower()
+                    if button not in {"left", "right", "middle"}:
+                        raise ValueError("Mouse button must be left, right, or middle.")
+                    clicks = int(params.get("clicks", 1))
+                    if clicks not in (1, 2):
+                        raise ValueError("Only single and double click actions are supported.")
+                    pyautogui.click(x=x, y=y, button=button, clicks=clicks)
+            elif action == "scroll":
+                amount = int(params.get("amount", 0))
+                if not -20 <= amount <= 20:
+                    raise ValueError("Scroll amount must be between -20 and 20.")
+                pyautogui.moveTo(max(0, min(x, width - 1)), max(0, min(y, height - 1)))
+                pyautogui.scroll(amount)
+            else:
+                raise ValueError("mouse_event action must be move, click, or scroll.")
+            return {"status": "EXECUTED", "action": action, "x": x, "y": y, "display": {"width": width, "height": height}}
 
         else:
             raise NotImplementedError(f"Desktop capability '{capability}' is not recognized.")

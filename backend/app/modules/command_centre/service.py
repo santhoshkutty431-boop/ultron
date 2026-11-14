@@ -176,6 +176,7 @@ class CommandCentreService:
         image_base64: Optional[str] = None,
         file_name: Optional[str] = None,
         file_content_base64: Optional[str] = None,
+        execution_mode: str = "execute",
         db: Optional[Session] = None,
     ) -> Dict[str, Any]:
         """
@@ -310,47 +311,66 @@ class CommandCentreService:
                 logger.warning("Device status lookup failed: %s", e)
                 reply_text = "I could not verify device status right now; no device connection is being claimed."
 
-        # Create a durable ULTRON Core task and report its real state. Chat does not
-        # pretend that a plan is execution or invent completed deliverables.
+        # Route operational requests into the mission graph.  The runtime owns the
+        # decision, delegation, Guardian review, tool dispatch, evidence, and final
+        # result; this Command Centre is only the user-facing ingress/egress layer.
         else:
-            from backend.app.modules.ultron_core.core_service import global_ultron_core
             try:
-                task_result = global_ultron_core.process_request(
-                    user_input=message,
-                    db=db,
-                    context={"source": "jarvis_chat", "session_id": session_id},
-                )
-                mission_created = True
-                task_status = str(task_result.get("status", "UNKNOWN"))
-                task_id = task_result.get("task_id")
-                requires_approval = bool(task_result.get("requires_approval"))
-                message_text = task_result.get("message") or "Task was recorded by ULTRON Core."
-                if requires_approval:
-                    reply_text = f"{message_text} Task ID: {task_id}. No action was executed."
-                elif task_status == "PLANNING":
-                    reply_text = (
-                        f"I recorded this as task {task_id} and assessed it for planning. "
-                        "This chat path does not execute external tools yet, so no action has been taken."
+                from backend.app.modules.agent_runtime.service import global_super_agent_runtime
+
+                if execution_mode == "plan":
+                    from backend.app.modules.ultron_core.core_service import global_ultron_core
+                    task_result = global_ultron_core.process_request(
+                        user_input=message,
+                        db=db,
+                        context={"source": "jarvis_chat", "session_id": session_id},
                     )
+                    runtime_result: Dict[str, Any] = {
+                        "mission_id": task_result.get("task_id"),
+                        "mission_status": task_result.get("status", "PLANNING"),
+                        "final_report": task_result.get("message", "Task recorded for planning."),
+                        "plan_steps": [],
+                        "assigned_specialists": [],
+                        "task_results": [],
+                        "quality_verdict": "PENDING",
+                    }
                 else:
-                    reply_text = task_result.get("response", message_text)
+                    runtime_result = global_super_agent_runtime.execute_mission(
+                        objective=message,
+                        metadata={"source": "command_centre", "session_id": session_id, "user_id": user_id},
+                        db=db,
+                    )
+                mission_created = True
+                task_status = str(runtime_result.get("mission_status", "UNKNOWN")).upper()
+                task_id = runtime_result.get("mission_id")
+                requires_approval = task_status == "WAITING_APPROVAL" or str(runtime_result.get("guardian_verdict", "")).upper() == "REQUIRE_APPROVAL"
+                message_text = str(runtime_result.get("final_report") or "ULTRON completed its mission evaluation.")
+                if requires_approval:
+                    reply_text = f"Mission {task_id} is waiting for your approval. {message_text}"
+                elif task_status == "COMPLETED":
+                    reply_text = message_text
+                else:
+                    reply_text = f"Mission {task_id} finished with status {task_status}. {message_text}"
                 mission_payload = {
                     "mission_id": task_id,
                     "title": message[:120],
                     "status": task_status,
-                    "progress": 0,
-                    "can_stop": False,
+                    "progress": 100 if task_status == "COMPLETED" else 0,
+                    "can_stop": task_status in {"INITIATED", "PLANNING", "EXECUTING", "OBSERVING", "RETRYING"},
                     "requires_approval": requires_approval,
                     "target_platform": "Android" if "android" in msg_lower else "Universal",
                     "assigned_departments": ["Software Engineering", "Product Design"] if ("android" in msg_lower or "app" in msg_lower) else ["Executive AI"],
+                    "assigned_specialists": runtime_result.get("assigned_specialists", []),
+                    "quality_verdict": runtime_result.get("quality_verdict"),
                     "steps": [
-                        {"name": "Request recorded and assessed by ULTRON Core", "status": "COMPLETED"},
-                        {"name": "External tool execution from chat", "status": "NOT_STARTED"},
+                        {"name": step.get("name", step.get("action", "Mission step")), "status": step.get("status", "PLANNED")}
+                        for step in runtime_result.get("plan_steps", [])
                     ],
+                    "task_results": runtime_result.get("task_results", []),
                 }
             except Exception as e:
-                logger.exception("ULTRON Core could not record chat task")
-                reply_text = f"I could not record this task: {e}. No action was executed."
+                logger.exception("ULTRON runtime could not process chat task")
+                reply_text = f"I could not process this task: {e}. No action was executed."
 
         # Handle Emergency Stop keyword via voice/chat
         session.add_turn("assistant", reply_text, metadata={"language": lang, "mission_created": mission_created})

@@ -33,7 +33,11 @@
     "**/*.ts",
     "**/*.tsx",
     ".next/types/**/*.ts",
-    ".next/dev/types/**/*.ts"
+    ".next/dev/types/**/*.ts",
+    ".next-ultron-live/types/**/*.ts",
+    ".next-ultron-live/dev/types/**/*.ts",
+    ".next-ultron-live-8002/types/**/*.ts",
+    ".next-ultron-live-8002/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"

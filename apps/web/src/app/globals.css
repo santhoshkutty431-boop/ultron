@@ -11,6 +11,287 @@ body {
   color: #f3f4f6;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans Tamil", sans-serif;
   min-height: 100vh;
+  margin: 0;
+}
+
+.ultron-console { isolation: isolate; }
+.ultron-grid {
+  opacity: .16;
+  background-image: linear-gradient(rgba(133, 180, 208, .08) 1px, transparent 1px), linear-gradient(90deg, rgba(133, 180, 208, .08) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: radial-gradient(ellipse at 50% 35%, black 12%, transparent 78%);
+}
+.ultron-ambient {
+  z-index: -1;
+  width: min(56vw, 1040px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  filter: blur(120px);
+  opacity: .13;
+  pointer-events: none;
+}
+.ultron-ambient-a { top: -35%; left: 22%; background: #12b8cf; }
+.ultron-ambient-b { right: -18%; bottom: -55%; background: #5753b8; opacity: .11; }
+.ultron-logo-mark {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  place-items: center;
+  border: 1px solid rgba(165, 243, 252, .22);
+  border-radius: 14px;
+  color: #a5f3fc;
+  background: linear-gradient(145deg, rgba(34, 211, 238, .13), rgba(99, 102, 241, .08) 55%, rgba(255,255,255,.02));
+  box-shadow: inset 0 1px rgba(255,255,255,.08), 0 0 28px rgba(34,211,238,.09);
+}
+.console-panel {
+  border: 1px solid rgba(255, 255, 255, .075);
+  border-radius: 22px;
+  background: linear-gradient(145deg, rgba(17, 24, 39, .74), rgba(10, 15, 26, .78));
+  box-shadow: inset 0 1px rgba(255,255,255,.035), 0 18px 55px rgba(0,0,0,.13);
+  backdrop-filter: blur(18px);
+}
+.ultron-live-main {
+  background: radial-gradient(ellipse at 54% 40%, rgba(9, 25, 41, .16), transparent 48%);
+}
+.ultron-live-orb {
+  position: absolute;
+  top: 11%;
+  right: clamp(26px, 7.5vw, 150px);
+  z-index: 5;
+  display: flex;
+  width: clamp(150px, 22vh, 280px);
+  flex-direction: column;
+  align-items: center;
+  pointer-events: auto;
+}
+.ultron-live-orb .console-orb-wrap {
+  width: 100%;
+  transform: none;
+}
+.ultron-live-orb .console-hero-glow {
+  z-index: -1;
+  width: 180%;
+  opacity: .7;
+}
+.ultron-task-card {
+  position: absolute;
+  z-index: 12;
+  bottom: 24px;
+  left: clamp(14px, 2vw, 38px);
+  display: flex;
+  width: clamp(240px, 23vw, 360px);
+  max-height: min(39vh, 360px);
+  flex-direction: column;
+  padding: 14px;
+  border-color: rgba(103,232,249,.2);
+  border-radius: 14px;
+  background: linear-gradient(145deg, rgba(6,14,22,.92), rgba(5,10,17,.82));
+  box-shadow: 0 0 30px rgba(34,211,238,.06), 0 18px 50px rgba(0,0,0,.28);
+}
+.ultron-task-messages { min-height: 0; }
+.ultron-task-restore {
+  position: absolute;
+  z-index: 12;
+  bottom: 24px;
+  left: 18px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 13px;
+  color: #cbd5e1;
+  font-size: 9px;
+  transition: .2s ease;
+}
+.ultron-task-restore:hover { border-color: rgba(103,232,249,.28); color: #cffafe; }
+.ultron-network-panel {
+  position: absolute;
+  z-index: 20;
+  top: 22px;
+  right: clamp(18px, 3vw, 56px);
+  width: min(350px, calc(100vw - 36px));
+  max-height: min(75vh, 680px);
+  overflow-y: auto;
+  padding: 14px;
+  box-shadow: 0 28px 80px rgba(0,0,0,.55);
+}
+.ultron-live-dock {
+  position: absolute;
+  z-index: 15;
+  bottom: clamp(15px, 2.5vh, 30px);
+  left: 50%;
+  width: min(660px, calc(100vw - 360px));
+  transform: translateX(-50%);
+}
+.console-dock-button {
+  display: inline-flex;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(255,255,255,.08);
+  border-radius: 999px;
+  background: rgba(255,255,255,.035);
+  color: rgba(203,213,225,.72);
+  transition: .2s ease;
+}
+.console-dock-button:hover { border-color: rgba(165,243,252,.28); color: #cffafe; background: rgba(103,232,249,.07); }
+.console-dock-button.is-listening { border-color: rgba(253,164,175,.34); color: #fecdd3; background: rgba(251,113,133,.09); animation: ultron-pulse 1.5s ease-in-out infinite; }
+.console-dock-send {
+  display: inline-flex;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: #baf7fa;
+  color: #07111c;
+  transition: .2s ease;
+}
+.console-dock-send:hover { background: white; box-shadow: 0 0 18px rgba(103,232,249,.2); }
+.console-dock-send:disabled { opacity: .3; cursor: not-allowed; }
+.console-orb-inner.is-listening { border-color: rgba(251,113,133,.5); box-shadow: inset 0 0 40px rgba(251,113,133,.14), 0 0 34px rgba(251,113,133,.16); }
+@keyframes ultron-pulse { 0%, 100% { box-shadow: 0 0 0 rgba(251,113,133,0); } 50% { box-shadow: 0 0 20px rgba(251,113,133,.15); } }
+.console-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: rgba(226, 232, 240, .77);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+}
+.console-icon-button {
+  display: inline-flex;
+  height: 38px;
+  width: 38px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(255,255,255,.08);
+  border-radius: 50%;
+  background: rgba(255,255,255,.025);
+  color: rgba(203,213,225,.75);
+  transition: .2s ease;
+}
+.console-icon-button:hover { border-color: rgba(165,243,252,.25); background: rgba(103,232,249,.07); color: #cffafe; }
+.console-hero-glow {
+  position: absolute;
+  left: 50%;
+  top: 48%;
+  width: min(72%, 800px);
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(14,116,144,.15) 0, rgba(30,64,175,.07) 35%, transparent 68%);
+  pointer-events: none;
+}
+.console-orb-wrap {
+  position: relative;
+  width: clamp(205px, 29vh, 390px);
+  aspect-ratio: 1;
+  transform: translateY(-2%);
+  filter: drop-shadow(0 0 52px rgba(34,211,238,.12));
+}
+.console-orb {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+}
+.console-orb-outer {
+  border: 1px solid rgba(165,243,252,.13);
+  background: conic-gradient(from 10deg, transparent 0 10%, rgba(103,232,249,.6) 12%, transparent 16% 38%, rgba(129,140,248,.48) 42%, transparent 46% 76%, rgba(103,232,249,.42) 80%, transparent 85%);
+  mask: radial-gradient(circle, transparent 65%, #000 66% 67%, transparent 68% 73%, #000 74% 75%, transparent 76%);
+  animation: ultron-spin 32s linear infinite;
+}
+.console-orb-mid {
+  inset: 9%;
+  border: 1px solid rgba(165,243,252,.16);
+  background: radial-gradient(circle at 50% 38%, rgba(34,211,238,.1), transparent 57%), conic-gradient(from 180deg, transparent 5%, rgba(34,211,238,.32), transparent 29% 60%, rgba(99,102,241,.35), transparent 83%);
+  mask: radial-gradient(circle, transparent 60%, #000 61% 62%, transparent 63% 70%, #000 71% 72%, transparent 73%);
+  animation: ultron-spin-reverse 23s linear infinite;
+}
+.console-orb-inner {
+  inset: 21%;
+  border: 1px solid rgba(165,243,252,.12);
+  background: radial-gradient(circle at 50% 42%, rgba(34,211,238,.18), rgba(8,47,73,.12) 43%, transparent 68%);
+  box-shadow: inset 0 0 40px rgba(34,211,238,.09), 0 0 34px rgba(34,211,238,.07);
+  animation: ultron-breathe 5s ease-in-out infinite;
+}
+.console-orb-core {
+  position: absolute;
+  inset: 35%;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(165,243,252,.32);
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 38%, rgba(165,243,252,.23), rgba(8,47,73,.68) 53%, #07111c 100%);
+  box-shadow: inset 0 0 22px rgba(103,232,249,.22), 0 0 50px rgba(34,211,238,.17), 0 0 110px rgba(34,211,238,.09);
+}
+.console-orb-satellite {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 7px;
+  height: 7px;
+  border: 1px solid rgba(207,250,254,.7);
+  border-radius: 50%;
+  background: #67e8f9;
+  box-shadow: 0 0 14px rgba(103,232,249,.85);
+  transform-origin: 0 0;
+}
+.console-satellite-one { animation: ultron-satellite-one 18s linear infinite; }
+.console-satellite-two { width: 4px; height: 4px; background: #a5b4fc; box-shadow: 0 0 12px #818cf8; animation: ultron-satellite-two 25s linear infinite; }
+.console-orb-outer.is-working, .console-orb-outer.is-listening { animation-duration: 7s; }
+.console-orb-inner.is-listening { background-color: rgba(251,113,133,.09); }
+.console-composer {
+  border: 1px solid rgba(165,243,252,.15);
+  border-radius: 20px;
+  background: linear-gradient(145deg, rgba(15,23,42,.94), rgba(8,13,23,.96));
+  box-shadow: 0 15px 48px rgba(0,0,0,.25), inset 0 1px rgba(255,255,255,.035);
+  transition: border-color .2s ease, box-shadow .2s ease;
+}
+.console-composer:focus-within { border-color: rgba(165,243,252,.38); box-shadow: 0 0 0 3px rgba(34,211,238,.045), 0 15px 48px rgba(0,0,0,.25); }
+.console-setting { display: flex; flex-direction: column; gap: 7px; color: #94a3b8; font-size: 9px; letter-spacing: .1em; text-transform: uppercase; }
+.console-setting select {
+  min-width: 0;
+  border: 1px solid rgba(255,255,255,.09);
+  border-radius: 10px;
+  background: #0b1220;
+  padding: 9px 10px;
+  color: #e2e8f0;
+  font-size: 10px;
+  letter-spacing: normal;
+  text-transform: none;
+  outline: none;
+}
+.console-small-action { min-height: 36px; border: 1px solid rgba(255,255,255,.1); border-radius: 10px; padding: 0 10px; color: #cbd5e1; font-size: 9px; transition: .2s ease; }
+.console-small-action:hover { border-color: rgba(165,243,252,.25); color: #cffafe; }
+@keyframes ultron-spin { to { transform: rotate(360deg); } }
+@keyframes ultron-spin-reverse { to { transform: rotate(-360deg); } }
+@keyframes ultron-breathe { 0%, 100% { transform: scale(.97); opacity: .75; } 50% { transform: scale(1.04); opacity: 1; } }
+@keyframes ultron-satellite-one { to { transform: rotate(360deg) translateX(clamp(92px, 12vh, 165px)) rotate(-360deg); } }
+@keyframes ultron-satellite-two { to { transform: rotate(-360deg) translateX(clamp(72px, 9vh, 128px)) rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .console-orb, .console-orb-inner, .console-orb-satellite { animation-duration: 60s !important; }
+  *, *::before, *::after { scroll-behavior: auto !important; }
+}
+@media (max-width: 760px) {
+  .ultron-live-label { left: 16px; top: 14px; }
+  .ultron-live-orb { top: 14%; right: 50%; width: clamp(145px, 25vh, 210px); transform: translateX(50%); }
+  .ultron-task-card { bottom: 105px; left: 12px; width: min(305px, calc(100vw - 24px)); max-height: 30vh; }
+  .ultron-task-restore { bottom: 98px; left: 12px; }
+  .ultron-network-panel { top: 12px; right: 12px; max-height: 58vh; }
+  .ultron-live-dock { bottom: 10px; width: calc(100vw - 24px); }
+  .ultron-console header { height: 62px; padding-inline: 14px; }
+  .ultron-logo-mark { height: 36px; width: 36px; }
+}
+@media (min-width: 2560px) {
+  .ultron-task-card { width: 410px; max-height: 42vh; padding: 22px; border-radius: 18px; }
+  .ultron-network-panel { width: 440px; max-height: 78vh; padding: 22px; }
+  .ultron-live-dock { width: min(880px, 37vw); }
+  .console-dock-button, .console-dock-send { width: 44px; height: 44px; }
 }
 
 /* Custom scrollbars */

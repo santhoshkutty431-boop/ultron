@@ -33,6 +33,16 @@ class IntentEngine:
         r"^\d+\s*[\+\-\*\/]\s*\d+",  # basic arithmetic
     ]
 
+    # These verbs request evidence-producing work even when the message is short.
+    # They must enter the mission graph instead of being reduced to a chat reply.
+    OPERATIONAL_VERBS = [
+        "run", "check", "inspect", "list", "show", "capture", "read file",
+        "open file", "launch", "start", "stop", "restart", "create", "build",
+        "write", "edit", "organize", "analyze", "execute", "open", "search",
+        "play", "browse", "navigate", "find", "google", "youtube", "youtupe",
+        "listen", "watch",
+    ]
+
     def analyze(self, user_input: str, context: Optional[Dict[str, Any]] = None) -> IntentAnalysis:
         text = (user_input or "").strip()
         lower = text.lower()
@@ -62,7 +72,8 @@ class IntentEngine:
 
         # 4. Check Direct Response Fast Path (Simple Query)
         is_simple = False
-        if len(text) < 70 and not security_implications:
+        has_operational_intent = any(re.search(rf"\b{re.escape(verb)}\b", lower) for verb in self.OPERATIONAL_VERBS)
+        if len(text) < 70 and not security_implications and not has_operational_intent:
             if any(re.search(pat, lower) for pat in self.SIMPLE_QUERY_PATTERNS):
                 is_simple = True
             elif len(text.split()) <= 6 and not any(k in lower for k in ["build", "create", "implement", "deploy", "analyze"]):

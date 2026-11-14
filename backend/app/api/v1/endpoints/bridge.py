@@ -223,9 +223,15 @@ def get_project_status(
     service: CreatorBridgeService = Depends(get_bridge_service),
 ):
     """Retrieves real-time project health, Git HEAD, test inventory, and provider configuration."""
-    client, _ = auth
-    status_data = service.get_project_status(client)
-    return BridgeProjectStatusResponse(**status_data)
+    client, token = auth
+    try:
+        status_data = service.get_project_status(client, token)
+        return BridgeProjectStatusResponse(**status_data)
+    except PermissionDeniedError as e:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={"code": "PERMISSION_DENIED", "message": str(e)},
+        )
 
 
 @router.get("/checkpoints", response_model=List[BridgeCheckpointResponse], summary="List Release Checkpoints")

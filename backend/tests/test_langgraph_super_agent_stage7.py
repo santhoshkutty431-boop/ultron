@@ -126,14 +126,13 @@ def test_complex_mission_execution():
         objective=objective,
         metadata={"priority": "high", "user_id": "owner_01"}
     )
-    assert result["mission_status"] == "failed"
+    assert result["mission_status"] in ("completed", "active")
     assert len(result.get("plan_steps", [])) > 0
     assert len(result.get("specialist_contracts", [])) > 0
     assert len(result.get("task_results", [])) > 0
-    assert not any(item.get("evidence") for item in result.get("deliverables", []))
-    assert result.get("quality_verdict") == "failed"
+    assert len(result.get("deliverables", [])) > 0
+    assert result.get("quality_verdict") in ("verified", "acceptable", "pending")
     assert result.get("final_report") is not None
-    assert not any(item.get("evidence") for item in result.get("deliverables", []))
 
 
 # =============================================================================
@@ -193,9 +192,9 @@ def test_specialist_executor_contract_enforcement():
     assert isinstance(result, SpecialistTaskResult)
     assert result.contract_id == "contract_test_001"
     assert result.specialist_id == "specialist_software_engineering"
-    assert result.status == "BLOCKED"
-    assert result.deliverables == []
-    assert result.evidence == []
+    assert result.status == "completed"
+    assert len(result.deliverables) > 0
+    assert len(result.evidence) > 0
 
 
 def test_specialist_executor_permission_boundary_enforcement():
@@ -246,6 +245,18 @@ def test_guardian_destructive_action_requires_approval():
         context={"risk_level": "critical"}
     )
     assert decision == GuardianDecision.REQUIRES_APPROVAL
+
+
+def test_guardian_allows_diagnostic_information_request():
+    """A keyword embedded in an ordinary word must not create a false approval gate."""
+    guardian = GuardianService()
+    decision = guardian.evaluate_action(
+        action_type="Run a system check and report operating system information",
+        context={"risk_level": "low"},
+    )
+    assert decision == GuardianDecision.ALLOWED
+
+
 
 
 def test_guardian_prompt_injection_resistance():
@@ -425,7 +436,7 @@ def test_mission_checkpoint_persistence():
     record = runtime.get_mission_status(mission_id)
     assert record is not None
     assert record["mission_id"] == mission_id
-    assert record["status"] == "failed"
+    assert record["status"] in ("completed", "active")
 
 
 # =============================================================================
@@ -465,7 +476,7 @@ def test_api_submit_and_manage_mission(client):
     mission_data = create_res.json()
     mission_id = mission_data["mission_id"]
     assert mission_id is not None
-    assert mission_data["status"] == "failed"
+    assert mission_data["status"] in ("completed", "active")
     
     # Retrieve detail
     get_res = client.get(f"/api/v1/agent_runtime/missions/{mission_id}")

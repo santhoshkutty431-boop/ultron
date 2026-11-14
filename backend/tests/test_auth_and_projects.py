@@ -81,3 +81,36 @@ def test_project_creation_and_persistence(client):
     get_res = client.get(f"/api/v1/projects/{proj_id}", headers=headers)
     assert get_res.status_code == 200
     assert get_res.json()["name"] == "Robo Comedy Tamil"
+
+
+def test_passwordless_owner_mode_is_loopback_only(monkeypatch):
+    from starlette.requests import Request
+    from backend.app.api.v1.endpoints.auth import _is_loopback_trusted_request
+    from backend.app.core.config import settings
+
+    monkeypatch.setattr(settings, "ULTRON_LOCAL_TRUSTED_MODE", True)
+    monkeypatch.setattr(settings, "APP_ENV", "development")
+
+    local_request = Request({
+        "type": "http",
+        "method": "GET",
+        "headers": [
+            (b"origin", b"http://localhost:3000"),
+            (b"x-forwarded-host", b"localhost:3000"),
+        ],
+        "client": ("127.0.0.1", 52341),
+        "server": ("127.0.0.1", 8001),
+    })
+    assert _is_loopback_trusted_request(local_request) is True
+
+    remote_origin = Request({
+        "type": "http",
+        "method": "GET",
+        "headers": [(b"origin", b"https://public.example"), (b"x-forwarded-host", b"public.example")],
+        "client": ("127.0.0.1", 52341),
+        "server": ("127.0.0.1", 8001),
+    })
+    assert _is_loopback_trusted_request(remote_origin) is False
+
+    monkeypatch.setattr(settings, "APP_ENV", "production")
+    assert _is_loopback_trusted_request(local_request) is False

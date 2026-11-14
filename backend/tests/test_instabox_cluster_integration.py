@@ -14,6 +14,7 @@ Validates:
 
 import asyncio
 import json
+import time
 import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
 from fastapi.testclient import TestClient
@@ -184,6 +185,83 @@ async def test_cluster_generate_success(adapter):
         assert res.usage.total_tokens == 35
         assert "DeepSeek reasoning trace preserved" in res.routing_rationale
         assert adapter._node_telemetry["node-5"]["successful_requests"] == 1
+
+
+@pytest.mark.asyncio
+async def test_cluster_generation_recovers_on_compatible_node(adapter):
+    import httpx
+
+    failed = MagicMock()
+    failed.status_code = 502
+    failed.text = "node unavailable"
+    failed.request = httpx.Request("POST", "https://gateway.invalid/v1/chat/completions")
+
+    recovered = MagicMock()
+    recovered.status_code = 200
+    recovered.json.return_value = {
+        "choices": [{"message": {"content": "Recovered response"}, "finish_reason": "stop"}],
+        "usage": {"prompt_tokens": 2, "completion_tokens": 3, "total_tokens": 5},
+    }
+
+    with patch("httpx.AsyncClient.post", new_callable=AsyncMock, side_effect=[failed, recovered]) as mock_post:
+        req = ModelRequest(
+            messages=[Message(role=MessageRole.USER, content="Reason this out")],
+            model_id="deepseek-r1:1.5b",
+        )
+        result = await adapter.generate(req)
+
+    assert result.content == "Recovered response"
+    assert result.is_fallback is True
+    assert "self-recovered via fallback" in result.routing_rationale
+    assert mock_post.await_count == 2
+    assert adapter._node_telemetry["node-2"]["is_online"] is False
+    assert adapter._node_telemetry["node-1"]["successful_requests"] == 1
+    assert adapter._node_retry_after["node-2"] > time.time()
+    telemetry = adapter.get_cluster_telemetry()
+    assert telemetry["self_recovery"]["enabled"] is True
+    recovered_node = next(node for node in telemetry["nodes"] if node["node_id"] == "node-1")
+    assert recovered_node["recovered_requests"] == 1
+
+
+@pytest.mark.asyncio
+async def test_cluster_health_check_rejoins_recovered_node(adapter):
+    adapter._node_retry_after["node-2"] = time.time() + 60
+    response = MagicMock()
+    response.status_code = 200
+    response.json.return_value = {
+        "total_nodes": 2,
+        "running_nodes": 2,
+        "nodes": [
+            {"id": "1", "state": "running"},
+            {"id": "2", "state": "running"},
+        ],
+    }
+    with patch("httpx.AsyncClient.get", new_callable=AsyncMock, return_value=response):
+        await adapter.check_health()
+
+    assert "node-2" not in adapter._node_retry_after
+    assert adapter._node_telemetry["node-1"]["is_online"] is True
+    assert adapter._node_telemetry["node-2"]["is_online"] is True
+
+
+@pytest.mark.asyncio
+async def test_cluster_pinned_model_does_not_fail_over(adapter):
+    import httpx
+
+    failed = MagicMock()
+    failed.status_code = 502
+    failed.text = "node unavailable"
+    failed.request = httpx.Request("POST", "https://gateway.invalid/v1/chat/completions")
+
+    with patch("httpx.AsyncClient.post", new_callable=AsyncMock, return_value=failed) as mock_post:
+        req = ModelRequest(
+            messages=[Message(role=MessageRole.USER, content="Reason this out")],
+            model_id="deepseek-r1:1.5b@node-2",
+        )
+        with pytest.raises(Exception):
+            await adapter.generate(req)
+
+    assert mock_post.await_count == 1
 
 
 # ─── 6. Multimodal Image Generation Hub ─────────────────────────────────────

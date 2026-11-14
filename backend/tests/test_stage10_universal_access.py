@@ -7,7 +7,7 @@ Covers:
 - ServiceRegistry: register, get, update, list, unregister, auto_discover
 - CredentialVault: store (encrypted), list (masked), revoke
 - CapabilityRouter: READ executes, WRITE executes, DESTRUCTIVE blocked without approval,
-                    DESTRUCTIVE approved with approval_id, emergency_stop blocks,
+                    DESTRUCTIVE blocked by unverified approval_id, emergency_stop blocks,
                     emergency_resume restores, audit records created
 - Security guards: path traversal, SSRF, iOS stub restricted, system package protection
 - API endpoints via FastAPI TestClient (16 routes)
@@ -324,11 +324,10 @@ class TestCapabilityRouter:
             )
         assert "Section 20" in str(exc_info.value) or "approval" in str(exc_info.value).lower() or "denied" in str(exc_info.value).lower()
 
-    def test_destructive_capability_approved_with_approval_id(self, router, db_session):
-        """DESTRUCTIVE capabilities with approval_id must proceed."""
-        # delete_file on desktop should pass with approval
-        try:
-            result = router.execute_capability_sync(
+    def test_destructive_capability_rejects_unverified_approval_id(self, router, db_session):
+        """A caller-supplied approval_id is not proof of owner approval."""
+        with pytest.raises(PermissionError, match="Section 20"):
+            router.execute_capability_sync(
                 target_id="host_desktop",
                 capability="delete_file",
                 params={"path": "C:/nonexistent_test_file_xyz.txt"},
@@ -337,11 +336,6 @@ class TestCapabilityRouter:
                 is_owner_authorized=False,
                 db=db_session,
             )
-            # If it runs, check the result structure
-            assert "success" in result or "error" in result
-        except Exception as e:
-            # File not found is OK; PermissionError (Guardian) is not OK
-            assert "Section 20" not in str(e), f"Guardian blocked approved destructive op: {e}"
 
     def test_destructive_capability_allowed_with_owner_authorized(self, router, db_session):
         """is_owner_authorized=True must bypass approval gate."""

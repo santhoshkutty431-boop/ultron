@@ -212,10 +212,13 @@ def check_backend_health(host: str = "127.0.0.1", port: int = 8001, timeout_secs
 
 
 def run_pnpm(*arguments: str) -> subprocess.CompletedProcess:
-    """Run pnpm on Windows through cmd.exe so .cmd shims work reliably."""
+    """Run pnpm through its native Windows executable when available."""
     pnpm_cmd = shutil.which("pnpm") or shutil.which("pnpm.cmd") or "pnpm"
     if os.name == "nt":
-        command = subprocess.list2cmdline([pnpm_cmd, *arguments])
+        pnpm_exe = Path(pnpm_cmd).parent / "node_modules" / "pnpm" / "pnpm.exe"
+        if pnpm_exe.is_file():
+            return subprocess.run([str(pnpm_exe), *arguments], cwd=str(REPO_ROOT))
+        command = f'call "{pnpm_cmd}" ' + subprocess.list2cmdline(list(arguments))
         return subprocess.run([os.environ.get("COMSPEC", "cmd.exe"), "/d", "/s", "/c", command], cwd=str(REPO_ROOT))
     return subprocess.run([pnpm_cmd, *arguments], cwd=str(REPO_ROOT))
 
@@ -224,17 +227,22 @@ def start_frontend(port: int = 3000) -> Optional[subprocess.Popen]:
     """Launches the Next.js Web Interface on port 3000."""
     print(f"\n[*] STEP 4: Starting ULTRON JARVIS Web Interface on http://127.0.0.1:{port}...")
     pnpm_cmd = shutil.which("pnpm") or shutil.which("pnpm.cmd") or "pnpm"
+    pnpm_exe = Path(pnpm_cmd).parent / "node_modules" / "pnpm" / "pnpm.exe"
     log_dir = REPO_ROOT / "logs"
     log_dir.mkdir(exist_ok=True)
     log_file = open(log_dir / "frontend.log", "a", encoding="utf-8")
-    if os.name == "nt":
-        command = f'"{pnpm_cmd}" --filter web start -- -p {int(port)}'
+    frontend_env = os.environ.copy()
+    frontend_env["PORT"] = str(int(port))
+    if os.name == "nt" and pnpm_exe.is_file():
+        cmd = [str(pnpm_exe), "--filter", "web", "start"]
+    elif os.name == "nt":
+        command = f'call "{pnpm_cmd}" --filter web start'
         cmd = [os.environ.get("COMSPEC", "cmd.exe"), "/d", "/s", "/c", command]
     else:
-        cmd = [pnpm_cmd, "--filter", "web", "start", "--", "-p", str(port)]
+        cmd = [pnpm_cmd, "--filter", "web", "start"]
 
     try:
-        proc = subprocess.Popen(cmd, cwd=str(REPO_ROOT), stdout=log_file, stderr=subprocess.STDOUT)
+        proc = subprocess.Popen(cmd, cwd=str(REPO_ROOT), stdout=log_file, stderr=subprocess.STDOUT, env=frontend_env)
         return proc
     except Exception as e:
         print(f"[!] Failed to launch Next.js frontend: {e}")

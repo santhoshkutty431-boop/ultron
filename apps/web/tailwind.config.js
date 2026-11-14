@@ -8,6 +8,9 @@ module.exports = {
   darkMode: "class",
   theme: {
     extend: {
+      screens: {
+        "4k": "2560px",
+      },
       colors: {
         brand: {
           50: "#fdf4ff",

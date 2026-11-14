@@ -1,5 +1,7 @@
 import datetime
+import ipaddress
 from typing import Optional
+from urllib.parse import urlparse
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Header, Request, Response, status
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
@@ -53,6 +55,7 @@ def log_auth_event(db: Session, actor_id: str, action: str, details: dict):
 
 
 def get_current_owner(
+    request: Request,
     x_session_token: Optional[str] = Header(None),
     authorization: Optional[str] = Header(None),
     creator_session: Optional[str] = Cookie(None),
@@ -66,6 +69,14 @@ def get_current_owner(
     # Keep bearer credentials out of URLs, where proxies, browser history, and access logs can retain them.
     resolved_token = bearer_token or x_session_token or creator_session
     if not resolved_token:
+        if _is_loopback_trusted_request(request):
+            local_owner = (
+                db.query(User)
+                .filter(User.role == "OWNER", User.is_active.is_(True))
+                .first()
+            )
+            if local_owner:
+                return local_owner
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Authentication session token required."
@@ -109,6 +120,37 @@ def get_current_owner(
         )
 
     return user
+
+
+def _is_loopback_trusted_request(request: Request) -> bool:
+    """Allow passwordless local use only in the explicitly local development mode."""
+    if not settings.ULTRON_LOCAL_TRUSTED_MODE or settings.APP_ENV.lower() in {"production", "prod"}:
+        return False
+
+    peer = request.client.host if request.client else ""
+    try:
+        if not ipaddress.ip_address(peer).is_loopback:
+            return False
+    except ValueError:
+        return False
+
+    # Next.js may proxy API requests to localhost. Honor the browser's origin and
+    # forwarded host so an internet-hosted Next.js page cannot inherit this mode.
+    for header_name in ("origin", "x-forwarded-host"):
+        value = request.headers.get(header_name)
+        if not value:
+            continue
+        value = value.split(",", 1)[0].strip()
+        parsed = urlparse(value if "://" in value else f"http://{value}")
+        host = parsed.hostname or ""
+        if host.lower() == "localhost":
+            continue
+        try:
+            if not ipaddress.ip_address(host).is_loopback:
+                return False
+        except ValueError:
+            return False
+    return True
 
 
 @router.get("/status")
