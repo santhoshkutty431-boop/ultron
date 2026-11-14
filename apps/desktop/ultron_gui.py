@@ -568,15 +568,15 @@ class UltronClaudeDesktop(QMainWindow):
 
         # Welcome Message showcasing ULTRON Creativity & Super Agent capabilities
         self.add_assistant_message(
-            "Welcome to **ULTRON V1.0** (Styled with Claude Aesthetics).\n\n"
-            "I am your personal AI Super Agent and Entertainment Studio central head:\n\n"
-            "• **110 Specialists & 51 Skills:** Full autonomous mission dispatch\n"
-            "• **REA Engine Connected:** Reverse-engineer binaries, APKs, and JavaScript applications\n"
-            "• **Creator Brain & Story Universe:** Screenplay, audio/video orchestration, and multi-scene production\n"
-            "• **Windows Automation:** Direct workstation control, desktop tools, and browser automation\n\n"
-            "Type a command below, click a quick action, or attach a target file.",
-            specialist="Specialist Orchestrator",
-            verdict="VERIFIED"
+            "Hey bro! Welcome to **ULTRON V1.0** — your personal AI Super Agent and creative companion.\n\n"
+            "I'm here to back you up across everything on your workstation, coding, and creative projects:\n\n"
+            "• **Desktop Automation:** I can move the mouse, type, launch apps, and automate tasks on screen.\n"
+            "• **110 Specialists & 51 Skills:** Autonomous reasoning, code refactoring, system architecture, and security audits.\n"
+            "• **REA Reverse Engineering:** Decompile PE binaries, inspect APKs, and analyze architectures with Ghidra & JADX.\n"
+            "• **Multimodal & Multilingual:** Talk to me in English, Tamil, or Tanglish — via text or mic!\n\n"
+            "What are we building or running today, bro? Just type a command, click a quick action, or talk to me!",
+            specialist="ULTRON Companion",
+            verdict="READY"
         )
 
         # 4. Claude-Style Centered Floating Input Card

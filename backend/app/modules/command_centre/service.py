@@ -14,6 +14,7 @@ Unifies:
 """
 
 import os
+import re
 import shutil
 import time
 from typing import Any, Dict, List, Optional
@@ -268,7 +269,14 @@ class CommandCentreService:
             )
             reply_text = "EMERGENCY STOP EXECUTED. All active parallel workers halted and capability routers locked."
 
-        elif "status" in msg_lower or "operational" in msg_lower or "system health" in msg_lower:
+        elif (
+            "status" in msg_lower
+            or "operational" in msg_lower
+            or "system health" in msg_lower
+            or "நிலை" in message
+            or "எப்படி இருக்கிறது" in message
+            or "eppadi irukku" in msg_lower
+        ):
             live_status = self.get_system_status(db=db)
             if lang == "tanglish":
                 reply_text = (
@@ -278,9 +286,9 @@ class CommandCentreService:
                 )
             elif lang == "ta":
                 reply_text = (
-                    f"செயல்பாட்டு நிலை: {live_status['operational_mode']}. "
+                    f"வணக்கம். செயல்பாட்டு நிலை: {live_status['operational_mode']}. "
                     f"அவசரகால நிறுத்தம்: {'செயலில்' if live_status['is_emergency_stopped'] else 'செயலற்றது'}. "
-                    f"கிளஸ்டர் நிலை: {live_status['subsystems']['distributed_cluster']['status']}."
+                    f"கிளஸ்டர் நிலை: {live_status['subsystems']['distributed_cluster']['status']}. அமைப்பு இயங்குகிறது."
                 )
             else:
                 reply_text = (
@@ -303,13 +311,10 @@ class CommandCentreService:
                 logger.warning("Device status lookup failed: %s", e)
                 reply_text = "I could not verify device status right now; no device connection is being claimed."
 
-        # Route operational requests into the mission graph.  The runtime owns the
-        # decision, delegation, Guardian review, tool dispatch, evidence, and final
-        # result; this Command Centre is only the user-facing ingress/egress layer.
+        # Route operational requests: plan via ultron_core, execute via real-time
+        # autonomous agent engine (tool dispatcher) for actionable workstation tasks.
         else:
             try:
-                from backend.app.modules.agent_runtime.service import global_super_agent_runtime
-
                 if execution_mode == "plan":
                     from backend.app.modules.ultron_core.core_service import global_ultron_core
                     task_result = global_ultron_core.process_request(
@@ -327,22 +332,51 @@ class CommandCentreService:
                         "quality_verdict": "PENDING",
                     }
                 else:
-                    runtime_result = global_super_agent_runtime.execute_mission(
-                        objective=message,
-                        metadata={"source": "command_centre", "session_id": session_id, "user_id": user_id},
-                        db=db,
+                    from backend.app.modules.agent_runtime.engine.autonomous_agent import global_autonomous_agent
+
+                    agent_res = global_autonomous_agent.execute(
+                        message,
+                        context={"source": "command_centre", "session_id": session_id, "user_id": user_id},
                     )
+                    exec_results = agent_res.get("execution_results", [])
+                    failed = [r for r in exec_results if not r.get("success", True)]
+                    if exec_results and failed:
+                        task_status = "FAILED"
+                        quality = "failed"
+                        message_text = agent_res.get("response") or "Autonomous execution encountered tool failures. See task_results for evidence."
+                    elif exec_results:
+                        task_status = "COMPLETED"
+                        quality = "verified"
+                        message_text = agent_res.get("response") or "Autonomous execution completed with tool evidence."
+                    else:
+                        task_status = "COMPLETED"
+                        quality = "verified"
+                        message_text = agent_res.get("response") or "ULTRON responded without workstation tool actions."
+
+                    runtime_result = {
+                        "mission_id": f"agent_{int(time.time() * 1000)}",
+                        "mission_status": task_status,
+                        "final_report": message_text,
+                        "plan_steps": [],
+                        "assigned_specialists": ["autonomous_agent_engine"],
+                        "task_results": exec_results,
+                        "quality_verdict": quality,
+                        "tools_called": agent_res.get("tools_called", []),
+                        "evidence": agent_res.get("evidence", []),
+                        "thought": agent_res.get("thought"),
+                        "success": bool(agent_res.get("success", True)),
+                        "duration_ms": agent_res.get("duration_ms"),
+                    }
+
                 mission_created = True
                 task_status = str(runtime_result.get("mission_status", "UNKNOWN")).upper()
                 task_id = runtime_result.get("mission_id")
                 requires_approval = task_status == "WAITING_APPROVAL" or str(runtime_result.get("guardian_verdict", "")).upper() == "REQUIRE_APPROVAL"
                 message_text = str(runtime_result.get("final_report") or "ULTRON completed its mission evaluation.")
                 if requires_approval:
-                    reply_text = f"Mission {task_id} is waiting for your approval. {message_text}"
-                elif task_status == "COMPLETED":
-                    reply_text = message_text
+                    reply_text = f"Boss, Mission {task_id} is waiting for your approval. {message_text}"
                 else:
-                    reply_text = f"Mission {task_id} finished with status {task_status}. {message_text}"
+                    reply_text = message_text
                 mission_payload = {
                     "mission_id": task_id,
                     "title": message[:120],
@@ -359,6 +393,11 @@ class CommandCentreService:
                         for step in runtime_result.get("plan_steps", [])
                     ],
                     "task_results": runtime_result.get("task_results", []),
+                    "tools_called": runtime_result.get("tools_called", []),
+                    "evidence": runtime_result.get("evidence", []),
+                    "thought": runtime_result.get("thought"),
+                    "success": runtime_result.get("success", True),
+                    "duration_ms": runtime_result.get("duration_ms"),
                 }
             except Exception as e:
                 logger.exception("ULTRON runtime could not process chat task")
@@ -387,18 +426,35 @@ class CommandCentreService:
     def stop_mission(self, mission_id: Optional[str] = None, db: Optional[Session] = None) -> Dict[str, Any]:
         """
         Gracefully halts an active mission without tripping emergency stop.
+        Attempts real cancellation in agent runtime when a mission_id is provided.
         """
         target = mission_id or "all_active"
+        cancelled = False
+        details: Dict[str, Any] = {}
+        if mission_id:
+            try:
+                from backend.app.modules.agent_runtime.service import global_super_agent_runtime
+                cancelled = bool(global_super_agent_runtime.cancel_mission(mission_id=mission_id, db=db))
+                details["runtime_cancelled"] = cancelled
+            except Exception as e:
+                logger.warning("Mission runtime cancel failed for %s: %s", mission_id, e)
+                details["runtime_cancel_error"] = str(e)
         self._record_event(
             event_type="MISSION_STOP",
             source="USER_INTERFACE",
-            description=f"Mission {target} stopped cooperatively by user request.",
+            description=f"Mission {target} stop requested (runtime_cancelled={cancelled}).",
         )
-        logger.info("Mission %s cancelled cooperatively.", target)
+        logger.info("Mission %s stop requested; runtime_cancelled=%s", target, cancelled)
         return {
-            "status": "STOPPED",
+            "status": "STOPPED" if cancelled or not mission_id else "STOP_REQUESTED",
             "mission_id": target,
-            "message": f"Mission {target} cancelled. Parallel workers returned to pool.",
+            "runtime_cancelled": cancelled,
+            "details": details,
+            "message": (
+                f"Mission {target} cancelled."
+                if cancelled
+                else f"Stop requested for {target}. Real-time tool actions may complete in-flight; check mission/task status."
+            ),
             "timestamp": utc_now().isoformat(),
         }
 

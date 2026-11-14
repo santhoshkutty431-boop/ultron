@@ -303,20 +303,17 @@ async def generate_final_report(state: UltronMissionState) -> Dict[str, Any]:
         outcome = "Mission did not complete: the requested outcome was not independently verified."
         mission_status = MissionStatusEnum.FAILED.value
 
-    tool_lines = ""
-    if tools:
-        tool_lines = "\n**Autonomous Actions Executed:**\n" + "\n".join([f"- `{t.get('tool_name')}`: {t.get('parameters')}" for t in tools])
-
-    body = agent_response if agent_response else outcome
-
-    report = (
-        f"# ULTRON SUPER AGENT MISSION REPORT\n\n"
-        f"**Objective:** {user_obj}\n"
-        f"**Verification Verdict:** `{verdict}` | **Evidence Items:** {len(evidence)}\n"
-        f"**Assigned Specialists:** {', '.join(state.get('assigned_specialists', []))}\n"
-        f"{tool_lines}\n\n"
-        f"{body}"
-    )
+    if agent_response:
+        report = agent_response
+        if tools:
+            actions_summary = ", ".join([f"`{t.get('tool_name')}`" for t in tools])
+            report += f"\n\n---\n*⚡ Workstation actions executed: {actions_summary} | Verification: `{verdict}`*"
+    else:
+        report = (
+            f"### ULTRON Mission Status: {mission_status}\n\n"
+            f"{outcome}\n\n"
+            f"*Verified deliverable items: {len(evidence)}*"
+        )
 
     return {
         "final_report": report,

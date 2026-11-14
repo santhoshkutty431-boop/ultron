@@ -6,11 +6,13 @@ All executions produce verifiable tangible evidence.
 
 from __future__ import annotations
 
+import base64
 import io
 import json
 import os
 import pathlib
 import platform
+import re
 import subprocess
 import time
 import urllib.parse
@@ -26,9 +28,18 @@ except ImportError:
     pyautogui = None
 
 try:
-    from PIL import ImageGrab
+    from PIL import ImageGrab, Image
 except ImportError:
     ImageGrab = None
+    try:
+        from PIL import Image  # type: ignore
+    except Exception:
+        Image = None  # type: ignore
+
+try:
+    import pytesseract  # type: ignore
+except Exception:
+    pytesseract = None  # type: ignore
 
 from backend.app.core.logging import get_logger
 
@@ -46,10 +57,17 @@ class AutonomousToolDispatcher:
         return [
             {
                 "name": "desktop_app_launch",
-                "description": "Launch any Windows desktop application or utility (e.g. notepad, calc, mspaint, explorer, powershell, cmd).",
+                "description": "Launch a Windows desktop application, protocol, or executable (e.g. notepad, whatsapp, calc, explorer).",
                 "parameters": {
-                    "app_name": "Name or executable of the application (e.g. 'notepad', 'calc', 'mspaint', 'explorer')",
+                    "app_name": "Application name, executable, or protocol target (e.g. 'notepad', 'whatsapp', 'WhatsApp.exe', 'whatsapp:')",
                     "args": "Optional list of string arguments (e.g. URLs or file paths)",
+                },
+            },
+            {
+                "name": "desktop_wait",
+                "description": "Wait/pause for a short duration to allow UI or applications to load before the next action.",
+                "parameters": {
+                    "seconds": "Number of seconds to wait (max 15)",
                 },
             },
             {
@@ -73,16 +91,25 @@ class AutonomousToolDispatcher:
             },
             {
                 "name": "desktop_screen_capture",
-                "description": "Capture the current live desktop screen and record screenshot evidence.",
+                "description": "Capture the current live desktop screen and save screenshot evidence to disk.",
                 "parameters": {
-                    "save_path": "Optional local file path to save screenshot PNG (e.g. 'screenshot.png')",
+                    "save_path": "Optional local file path to save screenshot PNG (e.g. 'storage/screenshot.png')",
+                },
+            },
+            {
+                "name": "desktop_read_screen_text",
+                "description": "Capture the current screen and extract visible on-screen text (OCR/vision). Use for reading DMs, chats, messages, notifications, or any visible UI text.",
+                "parameters": {
+                    "save_path": "Optional path to save the screenshot evidence",
+                    "question": "Optional instruction/question about what to read (e.g. 'list my WhatsApp DMs/chats visible on screen')",
+                    "use_vision": "Optional boolean; if true prefer vision-model analysis when available, else try OCR first",
                 },
             },
             {
                 "name": "desktop_list_processes",
                 "description": "List currently running processes on the system with PID, memory, and CPU usage.",
                 "parameters": {
-                    "filter": "Optional search term to filter processes by name (e.g. 'python', 'edge', 'chrome')",
+                    "filter": "Optional search term to filter processes by name (e.g. 'whatsapp', 'python', 'edge')",
                     "limit": "Max number of processes to return (default: 15)",
                 },
             },
@@ -97,7 +124,7 @@ class AutonomousToolDispatcher:
                 "name": "browser_navigate",
                 "description": "Open a website, YouTube search, web app, or URL in the default web browser.",
                 "parameters": {
-                    "url": "Full destination URL to navigate to (e.g. 'https://www.youtube.com/results?search_query=lofi')",
+                    "url": "Full destination URL to navigate to (e.g. 'https://web.whatsapp.com')",
                 },
             },
             {
@@ -125,12 +152,16 @@ class AutonomousToolDispatcher:
         try:
             if tool_name in ("desktop_app_launch", "app_launch"):
                 return self._exec_app_launch(parameters, t0)
+            elif tool_name in ("desktop_wait", "wait", "sleep"):
+                return self._exec_wait(parameters, t0)
             elif tool_name in ("desktop_mouse_action", "mouse_event"):
                 return self._exec_mouse_action(parameters, t0)
             elif tool_name in ("desktop_keyboard_action", "keyboard_input"):
                 return self._exec_keyboard_action(parameters, t0)
             elif tool_name in ("desktop_screen_capture", "screen_capture"):
                 return self._exec_screen_capture(parameters, t0)
+            elif tool_name in ("desktop_read_screen_text", "read_screen_text", "screen_ocr", "read_screen", "ocr_screen"):
+                return self._exec_read_screen_text(parameters, t0)
             elif tool_name in ("desktop_list_processes", "list_processes"):
                 return self._exec_list_processes(parameters, t0)
             elif tool_name in ("desktop_run_command", "run_command"):
@@ -157,8 +188,21 @@ class AutonomousToolDispatcher:
                 "duration_ms": round((time.time() - t0) * 1000, 2),
             }
 
+    def _exec_wait(self, params: Dict[str, Any], t0: float) -> Dict[str, Any]:
+        seconds = float(params.get("seconds", params.get("duration", 1.0)))
+        seconds = max(0.0, min(seconds, 15.0))
+        time.sleep(seconds)
+        return {
+            "success": True,
+            "tool_name": "desktop_wait",
+            "status": "WAITED",
+            "seconds": seconds,
+            "evidence": f"waited:{seconds}s",
+            "duration_ms": round((time.time() - t0) * 1000, 2),
+        }
+
     def _exec_app_launch(self, params: Dict[str, Any], t0: float) -> Dict[str, Any]:
-        app_name = str(params.get("app_name") or params.get("app_path") or "").strip()
+        app_name = str(params.get("app_name") or params.get("app_path") or params.get("url") or "").strip()
         args = params.get("args", [])
         if isinstance(args, str):
             args = [args]
@@ -166,7 +210,27 @@ class AutonomousToolDispatcher:
         if not app_name:
             raise ValueError("app_name is required for desktop_app_launch")
 
-        # Map common aliases to Windows binaries
+        # Protocol/URL targets
+        if re.match(r"^[a-zA-Z][a-zA-Z0-9+\-.]*:", app_name) or app_name.startswith("http://") or app_name.startswith("https://"):
+            target = app_name
+            try:
+                os.startfile(target)  # type: ignore[attr-defined]
+            except Exception:
+                if target.startswith("http://") or target.startswith("https://"):
+                    webbrowser.open(target)
+                else:
+                    subprocess.Popen(["cmd", "/c", "start", "", target], shell=False)
+            return {
+                "success": True,
+                "tool_name": "desktop_app_launch",
+                "status": "LAUNCHED",
+                "binary": target,
+                "pid": None,
+                "evidence": f"app_launch:{target}",
+                "duration_ms": round((time.time() - t0) * 1000, 2),
+            }
+
+        # Map common aliases to Windows binaries / launchers
         app_map = {
             "notepad": "notepad.exe",
             "calc": "calc.exe",
@@ -176,22 +240,56 @@ class AutonomousToolDispatcher:
             "explorer": "explorer.exe",
             "cmd": "cmd.exe",
             "powershell": "powershell.exe",
-            "code": "code.cmd",
+            "code": "code",
             "edge": "msedge.exe",
             "chrome": "chrome.exe",
+            "whatsapp": "WhatsApp.exe",
         }
-        binary = app_map.get(app_name.lower(), app_name)
+        lower = app_name.lower().strip().strip('"\'')
+        binary = app_map.get(lower, app_name)
 
-        cmd = [binary] + [str(a) for a in args]
-        proc = subprocess.Popen(cmd, shell=True)
+        # Try direct launch first
+        launch_errors = []
+        pid = None
+        used = binary
+        try:
+            cmd = [binary] + [str(a) for a in args]
+            proc = subprocess.Popen(cmd, shell=False)
+            pid = proc.pid
+        except Exception as e:
+            launch_errors.append(str(e))
+            # Fallbacks for Store/UWP apps (e.g. WhatsApp Desktop) and PATH-resolved names
+            try:
+                if lower in ("whatsapp", "whatsapp.exe"):
+                    for candidate in ("whatsapp:", "WhatsApp.exe", "shell:AppsFolder\\5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App"):
+                        try:
+                            os.startfile(candidate)  # type: ignore[attr-defined]
+                            used = candidate
+                            launch_errors = []
+                            break
+                        except Exception as e2:
+                            launch_errors.append(f"{candidate}: {e2}")
+                    else:
+                        subprocess.Popen(["cmd", "/c", "start", "", "whatsapp:"], shell=False)
+                        used = "whatsapp:"
+                        launch_errors = []
+                else:
+                    subprocess.Popen(["cmd", "/c", "start", "", binary] + [str(a) for a in args], shell=False)
+                    used = f"start:{binary}"
+                    launch_errors = []
+            except Exception as e3:
+                launch_errors.append(str(e3))
+
+        if launch_errors:
+            raise RuntimeError(f"Failed to launch '{app_name}': {'; '.join(launch_errors)}")
 
         return {
             "success": True,
             "tool_name": "desktop_app_launch",
             "status": "LAUNCHED",
-            "binary": binary,
-            "pid": proc.pid,
-            "evidence": f"process_started:{binary}:{proc.pid}",
+            "binary": used,
+            "pid": pid,
+            "evidence": f"process_started:{used}" + (f":{pid}" if pid else ""),
             "duration_ms": round((time.time() - t0) * 1000, 2),
         }
 
@@ -271,13 +369,117 @@ class AutonomousToolDispatcher:
         else:
             raise ValueError(f"Unsupported keyboard action '{action}'")
 
-    def _exec_screen_capture(self, params: Dict[str, Any], t0: float) -> Dict[str, Any]:
-        if ImageGrab is None:
-            raise RuntimeError("PIL ImageGrab is not available")
+    def _capture_screen_image(self):
+        if ImageGrab is not None:
+            return ImageGrab.grab()
+        try:
+            import mss  # type: ignore
+            with mss.mss() as sct:
+                mon = sct.monitors[0]
+                shot = sct.grab(mon)
+                from PIL import Image as PILImage  # type: ignore
+                return PILImage.frombytes("RGB", shot.size, shot.bgra, "raw", "BGRX")
+        except Exception as e:
+            raise RuntimeError(f"Screen capture unavailable: {e}") from e
 
-        img = ImageGrab.grab()
-        save_path = params.get("save_path") or f"desktop_screenshot_{int(time.time())}.png"
-        abs_path = os.path.abspath(save_path)
+    def _exec_read_screen_text(self, params: Dict[str, Any], t0: float) -> Dict[str, Any]:
+        img = self._capture_screen_image()
+        save_path = params.get("save_path") or f"storage/screen_read_{int(time.time())}.png"
+        abs_path = os.path.abspath(str(save_path))
+        os.makedirs(os.path.dirname(abs_path), exist_ok=True)
+        img.save(abs_path, format="PNG")
+
+        question = str(params.get("question") or "Extract and list all visible text on screen, especially chats, DMs, messages, notifications, names, and timestamps.").strip()
+        prefer_vision = bool(params.get("use_vision", False))
+        extracted_text = ""
+        method = ""
+        errors: List[str] = []
+
+        def _try_ocr() -> str:
+            if pytesseract is None:
+                raise RuntimeError("pytesseract not installed")
+            # best-effort; if tesseract binary missing this raises
+            return str(pytesseract.image_to_string(img) or "").strip()
+
+        def _try_vision() -> str:
+            buf = io.BytesIO()
+            img.save(buf, format="PNG")
+            b64 = base64.b64encode(buf.getvalue()).decode("utf-8")
+            try:
+                from backend.app.modules.ai_intelligence.service import global_model_service
+                from backend.app.modules.ai_intelligence.schemas import ModelRequest, Message as AIMessage, MessageRole
+                global_model_service.initialize(db=None)
+                adapter = global_model_service.registry.get_adapter("instabox_cluster")
+                if not adapter or not hasattr(adapter, "generate"):
+                    raise RuntimeError("no vision-capable adapter available")
+                v_req = ModelRequest(
+                    messages=[AIMessage(
+                        role=MessageRole.USER,
+                        content=[
+                            {"type": "text", "text": question},
+                            {"type": "image", "data": b64},
+                        ],
+                    )],
+                    model_id="moondream",
+                )
+                import asyncio, concurrent.futures
+                try:
+                    loop = asyncio.get_running_loop()
+                except RuntimeError:
+                    loop = None
+                if loop and loop.is_running():
+                    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+                        v_res = pool.submit(asyncio.run, adapter.generate(v_req)).result(timeout=25)
+                else:
+                    v_res = asyncio.run(adapter.generate(v_req))
+                return str(getattr(v_res, "content", "") or "").strip()
+            except Exception as e:
+                raise RuntimeError(str(e)) from e
+
+        attempts = [("vision", _try_vision), ("ocr", _try_ocr)] if prefer_vision else [("ocr", _try_ocr), ("vision", _try_vision)]
+        for name, fn in attempts:
+            try:
+                text = fn()
+                if text:
+                    extracted_text = text
+                    method = name
+                    break
+                errors.append(f"{name}: empty result")
+            except Exception as e:
+                errors.append(f"{name}: {e}")
+
+        success = bool(extracted_text)
+        preview = extracted_text[:4000] if extracted_text else ""
+        evidence = f"screen_text_read:{method or 'unavailable'}:{len(extracted_text)}_chars:{abs_path}"
+        result: Dict[str, Any] = {
+            "success": success,
+            "tool_name": "desktop_read_screen_text",
+            "status": "EXTRACTED" if success else "CAPTURED_NO_TEXT",
+            "method": method or None,
+            "saved_file": abs_path,
+            "width": img.width,
+            "height": img.height,
+            "characters": len(extracted_text),
+            "text": preview,
+            "text_preview": preview[:1000],
+            "question": question,
+            "evidence": evidence,
+            "duration_ms": round((time.time() - t0) * 1000, 2),
+        }
+        if not success:
+            result["note"] = (
+                "Screenshot captured, but text extraction was unavailable/empty. "
+                "Install/configure OCR (Tesseract + pytesseract) or a reachable vision model (e.g. moondream) "
+                "and retry, or inspect the saved screenshot."
+            )
+            result["errors"] = errors[:6]
+        return result
+
+    def _exec_screen_capture(self, params: Dict[str, Any], t0: float) -> Dict[str, Any]:
+        img = self._capture_screen_image()
+        save_path = params.get("save_path") or f"storage/desktop_screenshot_{int(time.time())}.png"
+        abs_path = os.path.abspath(str(save_path))
+        os.makedirs(os.path.dirname(abs_path), exist_ok=True)
         img.save(abs_path, format="PNG")
 
         return {
