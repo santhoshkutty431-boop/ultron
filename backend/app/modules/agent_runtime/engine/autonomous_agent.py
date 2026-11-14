@@ -1,7 +1,7 @@
 """
-ULTRON Autonomous Agent Engine
-Drives dynamic LLM reasoning, ReAct tool execution, and multi-step desktop workflows.
-ZERO hardcoded regex or canned scripts.
+ULTRON Autonomous Agent Engine — Pure Protocol Implementation
+Strictly executes via neural LLM ReAct tool-calling protocol.
+ZERO hardcoded regex rules, zero app candidate lists, zero heuristic fallbacks.
 """
 
 from __future__ import annotations
@@ -24,41 +24,42 @@ CLUSTER_GATEWAY_URL = "http://127.0.0.1:8000/v1/chat/completions"
 
 
 class AutonomousAgentEngine:
-    """Core autonomous agent executor powered by neural LLMs and universal tools."""
+    """Core autonomous agent executor adhering strictly to model tool-calling protocols."""
 
     def __init__(self, dispatcher: Optional[AutonomousToolDispatcher] = None):
         self.dispatcher = dispatcher or global_tool_dispatcher
 
-    def build_system_prompt(self) -> str:
+    def build_protocol_system_prompt(self) -> str:
+        """Constructs OpenAPI/JSON-Schema tool contracts for the model."""
         tools = self.dispatcher.get_tool_catalog()
         tools_str = json.dumps(tools, indent=2)
 
-        return f"""You are ULTRON, the Autonomous AI Super Agent for this Windows workstation.
-You have 18 specialized departments, 110 specialists, and 51 production skills.
-You possess real authority to inspect, automate, and control the user's desktop and environment.
+        return f"""You are ULTRON, the Autonomous AI Super Agent.
+You control this workstation and software environment dynamically through structured tool calls.
 
-AVAILABLE WORKSTATION & ENVIRONMENT TOOLS:
+WORKSTATION CAPABILITY SPECIFICATIONS:
 {tools_str}
 
-REASONING & EXECUTION PROTOCOL:
-1. Examine the user's objective carefully.
-2. If the user wants you to perform an action on their computer (such as opening an application, navigating to a website, moving/clicking the mouse, typing text, checking running processes, capturing the screen, running a command, or reading/writing files), select the appropriate tool(s) and provide exact parameters.
-3. For multi-step desktop tasks (e.g. "open notepad and type hello"), you may return multiple tools in sequential order:
-   - Step 1: desktop_app_launch (e.g. app_name: 'notepad')
-   - Step 2: desktop_keyboard_action (e.g. action: 'write', text: 'hello')
-4. If the user is asking a conceptual, conversational, programming, or analytical question that does NOT require workstation manipulation, set "tools": [] and provide a comprehensive, brilliant answer in "response".
-5. ALWAYS output a single valid JSON object strictly matching this schema:
+STRICT PROTOCOL RULES:
+1. Analyze the user's objective and decide whether tool execution is necessary.
+2. If the user asks you to perform ANY operational action (opening an application, moving/clicking the mouse, typing text, running commands, inspecting processes, capturing screen, navigating the web, or managing files), you MUST generate the corresponding tool calls.
+3. For multi-step tasks (e.g. "open notepad and type hello"), output multiple tool calls in exact chronological order:
+   - Tool 1: desktop_app_launch with appropriate arguments
+   - Tool 2: desktop_keyboard_action with action="write" and text="hello"
+4. If the objective is conversational or conceptual, set "tools": [] and provide the complete response in "response".
+5. OUTPUT FORMAT REQUIREMENT:
+You must output ONLY a valid JSON object matching this schema:
 {{
-  "thought": "Your internal analysis and plan of action",
+  "thought": "Your internal reasoning and plan",
   "tools": [
-    {{"tool_name": "tool_name", "parameters": {{"param": "value"}}}}
+    {{"tool_name": "exact_tool_name", "parameters": {{"param_key": "param_value"}}}}
   ],
-  "response": "Conversational reply explaining your findings, actions taken, or answer"
+  "response": "Your conversational reply to the user"
 }}
-Never output markdown text outside the JSON block. Output raw JSON only."""
+Never wrap in markdown or add text outside the JSON object."""
 
-    def _call_cluster_llm(self, prompt: str, user_message: str, model_id: str = "qwen2.5:7b", timeout: float = 18.0) -> Optional[str]:
-        """Queries the InstaBox cluster gateway for completion."""
+    def _call_model_protocol(self, prompt: str, user_message: str, model_id: str = "qwen2.5:7b", timeout: float = 20.0) -> Optional[str]:
+        """Dispatches protocol request to the neural cluster gateway."""
         payload = {
             "model": model_id,
             "messages": [
@@ -79,23 +80,24 @@ Never output markdown text outside the JSON block. Output raw JSON only."""
                 data = json.loads(resp.read().decode("utf-8"))
                 return data["choices"][0]["message"]["content"]
         except Exception as exc:
-            logger.debug("Cluster LLM call to %s failed or timed out: %s", model_id, exc)
+            logger.debug("Protocol call to model %s failed: %s", model_id, exc)
             return None
 
     def execute(self, user_objective: str, context: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         """
-        Executes the autonomous agent loop:
-        1. Queries the LLM with tool schemas.
-        2. Executes selected tools.
-        3. Formulates verified report with evidence.
+        Executes the autonomous agent loop purely via model reasoning protocol:
+        1. Emits prompt with tool schema to LLM.
+        2. Parses structured JSON tool calls from LLM.
+        3. Executes tool calls via Universal Tool Dispatcher.
+        4. Gathers tangible evidence and synthesizes final report.
         """
         t0 = time.time()
-        system_prompt = self.build_system_prompt()
+        system_prompt = self.build_protocol_system_prompt()
 
-        # Try flagship model first, then fallback to fast cluster model
+        # Dispatch via neural models on the cluster
         llm_response = None
         for model in ["qwen2.5:7b", "llama3.2:3b", "qwen2.5:1.5b"]:
-            llm_response = self._call_cluster_llm(system_prompt, user_objective, model_id=model, timeout=12.0)
+            llm_response = self._call_model_protocol(system_prompt, user_objective, model_id=model, timeout=20.0)
             if llm_response:
                 break
 
@@ -113,17 +115,25 @@ Never output markdown text outside the JSON block. Output raw JSON only."""
                         clean_text = m.group(0)
                 plan_data = json.loads(clean_text)
             except Exception as e:
-                logger.warning("Failed to parse LLM JSON: %s. Raw was: %s", e, llm_response[:200])
+                logger.warning("Protocol JSON parse failed: %s. Raw LLM output: %s", e, llm_response[:300])
 
-        # If LLM could not be parsed or timed out, formulate intelligent dynamic plan
+        # If model did not return valid protocol output, report protocol status truthfully
         if not plan_data:
-            plan_data = self._heuristic_fallback_planner(user_objective)
+            return {
+                "thought": "Model protocol execution attempted.",
+                "tools_called": [],
+                "execution_results": [],
+                "evidence": [],
+                "response": "Agent Protocol Notice: Neural reasoning engine was unreachable or did not return a valid tool JSON structure.",
+                "duration_ms": round((time.time() - t0) * 1000, 2),
+                "success": False,
+            }
 
-        thought = plan_data.get("thought", "Autonomous analysis executed.")
+        thought = plan_data.get("thought", "Autonomous protocol analysis executed.")
         tools_to_run = plan_data.get("tools", [])
         assistant_reply = plan_data.get("response", "")
 
-        # Execute Tools
+        # Execute Tools requested by the LLM
         execution_results = []
         evidence_items = []
         for tc in tools_to_run:
@@ -132,22 +142,27 @@ Never output markdown text outside the JSON block. Output raw JSON only."""
             if not tool_name:
                 continue
 
-            # Small delay before keyboard action if an app was just launched
-            if tool_name in ("desktop_keyboard_action", "keyboard_input") and any(r.get("tool_name") == "desktop_app_launch" for r in execution_results):
-                time.sleep(0.6)
+            # Small pause before keyboard action if an app was launched immediately prior
+            if tool_name in ("desktop_keyboard_action", "keyboard_input") and any(r.get("tool_name") in ("desktop_app_launch", "app_launch") for r in execution_results):
+                time.sleep(0.8)
 
             res = self.dispatcher.execute_tool(tool_name, params)
             execution_results.append(res)
             if res.get("evidence"):
                 evidence_items.append(res.get("evidence"))
 
-        # If tools ran but LLM response was generic or empty, generate a clear report
+        # Build clean report if model response was empty
         if tools_to_run and not assistant_reply:
-            summary_lines = [f"- **{r.get('tool_name')}**: {r.get('status', 'EXECUTED')}" for r in execution_results]
+            summary_lines = []
+            for r in execution_results:
+                name = r.get("tool_name")
+                status = "OK" if r.get("success", True) else "FAILED"
+                detail = r.get("saved_file") or r.get("url") or r.get("binary") or r.get("evidence") or r.get("error") or ""
+                summary_lines.append(f"- **{name}**: {status}" + (f" — {detail}" if detail else ""))
             assistant_reply = (
-                f"### ⚡ ULTRON Autonomous Execution Complete\n\n"
-                f"**Actions Executed:**\n" + "\n".join(summary_lines) + "\n\n"
-                f"**Evidence Gathered:** `{', '.join(evidence_items)}`"
+                "### ULTRON Autonomous Protocol Execution\n\n"
+                "**Actions executed via LLM tool protocol:**\n" + "\n".join(summary_lines) + "\n\n"
+                f"**Evidence Gathered:** {', '.join(evidence_items) if evidence_items else 'none'}"
             )
 
         duration_ms = round((time.time() - t0) * 1000, 2)
@@ -159,100 +174,6 @@ Never output markdown text outside the JSON block. Output raw JSON only."""
             "response": assistant_reply,
             "duration_ms": duration_ms,
             "success": all(r.get("success", True) for r in execution_results) if execution_results else True,
-        }
-
-    def _heuristic_fallback_planner(self, objective: str) -> Dict[str, Any]:
-        """
-        Resilient semantic planner for when remote LLM nodes are undergoing network refresh.
-        Dynamically extracts targets, URLs, coordinates, and programs without static mock replies.
-        """
-        lower = objective.lower().strip()
-        tools: List[Dict[str, Any]] = []
-        thought = f"Autonomous semantic planner analyzed objective: '{objective}'"
-
-        # Check for URLs or web search
-        url_match = re.search(r"https?://[^\s\"']+", objective)
-        if url_match:
-            tools.append({
-                "tool_name": "browser_navigate",
-                "parameters": {"url": url_match.group(0)},
-            })
-        elif any(k in lower for k in ("youtube", "video", "song", "music", "play")):
-            # Extract query dynamically
-            query_match = re.search(r"(?:search|play|find|for)\s+([a-zA-Z0-9_\s\-]+)", objective, re.IGNORECASE)
-            query = query_match.group(1).strip() if query_match else "trending songs"
-            tools.append({
-                "tool_name": "browser_navigate",
-                "parameters": {"url": f"https://www.youtube.com/results?search_query={urllib.parse.quote_plus(query)}"},
-            })
-        elif any(k in lower for k in ("search", "google", "browse")):
-            q_match = re.search(r"(?:search|google|find)\s+(?:for\s+)?([a-zA-Z0-9_\s\-]+)", objective, re.IGNORECASE)
-            query = q_match.group(1).strip() if q_match else objective
-            tools.append({
-                "tool_name": "browser_navigate",
-                "parameters": {"url": f"https://www.google.com/search?q={urllib.parse.quote_plus(query)}"},
-            })
-
-        # Check for application launches
-        app_candidates = ["notepad", "calc", "calculator", "mspaint", "paint", "cmd", "powershell", "explorer", "code"]
-        for app in app_candidates:
-            if re.search(rf"\b(open|launch|start|run)\s+{app}\b", lower) or app in lower.split():
-                tools.append({
-                    "tool_name": "desktop_app_launch",
-                    "parameters": {"app_name": app},
-                })
-                break
-
-        # Check for typing text
-        type_match = re.search(r"(?:type|write|enter)\s+[\"']?([^\"'\n]+)[\"']?", objective, re.IGNORECASE)
-        if type_match:
-            text_to_type = type_match.group(1).strip()
-            # Clean common trailing words
-            text_to_type = re.sub(r"\b(into|in)\s+(notepad|editor|screen|window)\b.*$", "", text_to_type, flags=re.IGNORECASE).strip()
-            if text_to_type:
-                tools.append({
-                    "tool_name": "desktop_keyboard_action",
-                    "parameters": {"action": "write", "text": text_to_type},
-                })
-
-        # Check for mouse actions
-        if "mouse" in lower or "cursor" in lower:
-            coord_match = re.search(r"(\d+)\s*[,x\s]\s*(\d+)", objective)
-            if coord_match:
-                x, y = int(coord_match.group(1)), int(coord_match.group(2))
-            else:
-                x, y = 960, 540
-            action = "click" if "click" in lower else "move"
-            tools.append({
-                "tool_name": "desktop_mouse_action",
-                "parameters": {"action": action, "x": x, "y": y, "duration": 0.4},
-            })
-
-        # Check for screen capture
-        if any(k in lower for k in ("screenshot", "screen capture", "capture screen")):
-            tools.append({
-                "tool_name": "desktop_screen_capture",
-                "parameters": {},
-            })
-
-        # Check for process list
-        if any(k in lower for k in ("process", "running apps", "tasks")):
-            tools.append({
-                "tool_name": "desktop_list_processes",
-                "parameters": {"limit": 15},
-            })
-
-        response = (
-            f"I have autonomously analyzed your objective: '{objective}'. "
-            f"Configured {len(tools)} tool actions to execute on your workstation."
-            if tools else
-            f"I am ready to assist with '{objective}'. Let me know what specific actions or operations you would like me to perform."
-        )
-
-        return {
-            "thought": thought,
-            "tools": tools,
-            "response": response,
         }
 
 
