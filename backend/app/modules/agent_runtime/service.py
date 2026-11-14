@@ -206,6 +206,7 @@ class SuperAgentRuntimeService:
                     "evidence": r.get("evidence_references", []),
                 }
                 for idx, r in enumerate(final_state.get("execution_results", []))
+                if r.get("evidence_references")
             ],
         }
 

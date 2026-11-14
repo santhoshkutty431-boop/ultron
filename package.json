@@ -1,8 +1,8 @@
 {
-  "name": "creator-os",
-  "version": "0.1.0",
+  "name": "ultron",
+  "version": "1.0.0",
   "private": true,
-  "description": "Professional bilingual AI entertainment production platform",
+  "description": "ULTRON - Universal Personal AI Super Agent",
   "scripts": {
     "build": "turbo run build",
     "dev": "turbo run dev",
