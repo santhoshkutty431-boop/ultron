@@ -70,3 +70,5 @@ scripts/scratch/
 apps/desktop/dist/
 apps/desktop/build/
 apps/desktop/*.spec
+
+*.exe
