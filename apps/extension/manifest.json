@@ -1,0 +1,24 @@
+{
+  "manifest_version": 3,
+  "name": "ULTRON — Personal AI Super Agent",
+  "version": "1.0.0",
+  "description": "Premium Claude-style autonomous personal assistant with 110 Specialists, 51 Skills, Voice Recognition, and Windows Desktop Control.",
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Open ULTRON Super Agent",
+    "default_icon": "icons/icon128.png"
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "permissions": [
+    "storage",
+    "activeTab"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1:8001/*",
+    "http://localhost:8001/*"
+  ]
+}

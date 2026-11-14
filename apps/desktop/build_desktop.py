@@ -32,7 +32,7 @@ def main() -> None:
         "--distpath", str(DIST_DIR),
         "--workpath", str(BUILD_DIR),
         "--specpath", str(HERE),
-        str(HERE / "ultron_desktop.py"),
+        str(HERE / "ultron_gui.py"),
     ]
     result = subprocess.run(command, cwd=str(ROOT))
     if result.returncode:

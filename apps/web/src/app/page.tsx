@@ -1,3 +1,4 @@
+import ClaudeUltronStudio from "@/components/ClaudeUltronStudio";
 "use client";
 
 import React, { useEffect, useState } from "react";
@@ -78,11 +79,7 @@ function DashboardWorkspace() {
   }, []);
 
   if (currentScreen === "jarvis") {
-    return (
-      <JarvisPrimaryInterface
-        onOpenAdvanced={() => setCurrentScreen("command_center")}
-      />
-    );
+    return <ClaudeUltronStudio />;
   }
 
   return (

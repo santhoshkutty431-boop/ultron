@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ULTRON Super Agent</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div class="app-container">
+    <!-- Header -->
+    <header class="app-header">
+      <div class="brand">
+        <div class="logo-mark">U</div>
+        <div>
+          <div class="brand-row">
+            <span class="brand-name">ULTRON</span>
+            <span class="badge">PRO 1.0</span>
+          </div>
+          <p class="brand-sub">Autonomous Super Agent</p>
+        </div>
+      </div>
+      <div class="status-indicator">
+        <span class="status-dot"></span>
+        <span class="status-text">Core 8001</span>
+      </div>
+    </header>
+
+    <!-- Quick Action Bar -->
+    <div class="quick-bar">
+      <button class="quick-pill" data-prompt="open youtupe and serach songs">
+        <span>🎵</span> Music
+      </button>
+      <button class="quick-pill" data-prompt="open notepad">
+        <span>📝</span> Notepad
+      </button>
+      <button class="quick-pill" data-prompt="open calculator">
+        <span>🧮</span> Calc
+      </button>
+      <button class="quick-pill" data-prompt="audit security architecture and verify policy">
+        <span>🛡️</span> Security
+      </button>
+    </div>
+
+    <!-- Messages Container -->
+    <div id="messagesContainer" class="messages-container">
+      <div class="message assistant">
+        <div class="avatar">U</div>
+        <div class="bubble">
+          <p><strong>ULTRON Super Agent Ready.</strong></p>
+          <p>I can control your Windows workstation, run autonomous missions across 110 specialists, and execute 51 skills.</p>
+          <p class="hint">Type a command or click the 🎙️ mic to speak.</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Voice Recording Banner -->
+    <div id="voiceBanner" class="voice-banner hidden">
+      <div class="pulse-ring"></div>
+      <span class="voice-text">Listening... Speak your command</span>
+    </div>
+
+    <!-- Claude-Style Bottom Dock -->
+    <footer class="input-dock">
+      <div class="input-card">
+        <textarea id="commandInput" placeholder="Command desktop or ask anything..." rows="1"></textarea>
+        <div class="dock-actions">
+          <div class="left-actions">
+            <button id="micBtn" class="action-btn mic-btn" title="Voice Command (Speech-to-Text)">
+              <svg id="micIcon" class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
+                <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+                <line x1="12" y1="19" x2="12" y2="23"/>
+                <line x1="8" y1="23" x2="16" y2="23"/>
+              </svg>
+            </button>
+          </div>
+          <button id="sendBtn" class="send-btn" title="Send (Enter)">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <line x1="12" y1="19" x2="12" y2="5"/>
+              <polyline points="5 12 12 5 19 12"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </footer>
+  </div>
+  <script src="popup.js"></script>
+</body>
+</html>
