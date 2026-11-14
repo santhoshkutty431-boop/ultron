@@ -1,0 +1,262 @@
+{
+  "pack": "ultron-basic",
+  "version": "1.0.0-draft",
+  "skill_count": 51,
+  "skills": [
+    {
+      "name": "computer-control",
+      "category": "computer-operation",
+      "path": "computer-operation/computer-control/SKILL.md"
+    },
+    {
+      "name": "file-management",
+      "category": "computer-operation",
+      "path": "computer-operation/file-management/SKILL.md"
+    },
+    {
+      "name": "application-management",
+      "category": "computer-operation",
+      "path": "computer-operation/application-management/SKILL.md"
+    },
+    {
+      "name": "terminal-operations",
+      "category": "computer-operation",
+      "path": "computer-operation/terminal-operations/SKILL.md"
+    },
+    {
+      "name": "system-monitoring",
+      "category": "computer-operation",
+      "path": "computer-operation/system-monitoring/SKILL.md"
+    },
+    {
+      "name": "browser-automation",
+      "category": "computer-operation",
+      "path": "computer-operation/browser-automation/SKILL.md"
+    },
+    {
+      "name": "web-research",
+      "category": "research-knowledge",
+      "path": "research-knowledge/web-research/SKILL.md"
+    },
+    {
+      "name": "deep-research",
+      "category": "research-knowledge",
+      "path": "research-knowledge/deep-research/SKILL.md"
+    },
+    {
+      "name": "fact-checking",
+      "category": "research-knowledge",
+      "path": "research-knowledge/fact-checking/SKILL.md"
+    },
+    {
+      "name": "document-analysis",
+      "category": "research-knowledge",
+      "path": "research-knowledge/document-analysis/SKILL.md"
+    },
+    {
+      "name": "knowledge-extraction",
+      "category": "research-knowledge",
+      "path": "research-knowledge/knowledge-extraction/SKILL.md"
+    },
+    {
+      "name": "summarization",
+      "category": "research-knowledge",
+      "path": "research-knowledge/summarization/SKILL.md"
+    },
+    {
+      "name": "code-generation",
+      "category": "coding-development",
+      "path": "coding-development/code-generation/SKILL.md"
+    },
+    {
+      "name": "code-understanding",
+      "category": "coding-development",
+      "path": "coding-development/code-understanding/SKILL.md"
+    },
+    {
+      "name": "debugging",
+      "category": "coding-development",
+      "path": "coding-development/debugging/SKILL.md"
+    },
+    {
+      "name": "testing",
+      "category": "coding-development",
+      "path": "coding-development/testing/SKILL.md"
+    },
+    {
+      "name": "project-architecture",
+      "category": "coding-development",
+      "path": "coding-development/project-architecture/SKILL.md"
+    },
+    {
+      "name": "api-integration",
+      "category": "coding-development",
+      "path": "coding-development/api-integration/SKILL.md"
+    },
+    {
+      "name": "database-operations",
+      "category": "coding-development",
+      "path": "coding-development/database-operations/SKILL.md"
+    },
+    {
+      "name": "git-version-control",
+      "category": "coding-development",
+      "path": "coding-development/git-version-control/SKILL.md"
+    },
+    {
+      "name": "content-writing",
+      "category": "writing-communication",
+      "path": "writing-communication/content-writing/SKILL.md"
+    },
+    {
+      "name": "email-management",
+      "category": "writing-communication",
+      "path": "writing-communication/email-management/SKILL.md"
+    },
+    {
+      "name": "message-writing",
+      "category": "writing-communication",
+      "path": "writing-communication/message-writing/SKILL.md"
+    },
+    {
+      "name": "translation",
+      "category": "writing-communication",
+      "path": "writing-communication/translation/SKILL.md"
+    },
+    {
+      "name": "grammar-correction",
+      "category": "writing-communication",
+      "path": "writing-communication/grammar-correction/SKILL.md"
+    },
+    {
+      "name": "conversation-management",
+      "category": "writing-communication",
+      "path": "writing-communication/conversation-management/SKILL.md"
+    },
+    {
+      "name": "task-management",
+      "category": "productivity-automation",
+      "path": "productivity-automation/task-management/SKILL.md"
+    },
+    {
+      "name": "planning",
+      "category": "productivity-automation",
+      "path": "productivity-automation/planning/SKILL.md"
+    },
+    {
+      "name": "workflow-automation",
+      "category": "productivity-automation",
+      "path": "productivity-automation/workflow-automation/SKILL.md"
+    },
+    {
+      "name": "calendar-management",
+      "category": "productivity-automation",
+      "path": "productivity-automation/calendar-management/SKILL.md"
+    },
+    {
+      "name": "reminder-management",
+      "category": "productivity-automation",
+      "path": "productivity-automation/reminder-management/SKILL.md"
+    },
+    {
+      "name": "report-generation",
+      "category": "productivity-automation",
+      "path": "productivity-automation/report-generation/SKILL.md"
+    },
+    {
+      "name": "data-analysis",
+      "category": "data-analysis",
+      "path": "data-analysis/data-analysis/SKILL.md"
+    },
+    {
+      "name": "spreadsheet-operations",
+      "category": "data-analysis",
+      "path": "data-analysis/spreadsheet-operations/SKILL.md"
+    },
+    {
+      "name": "data-visualization",
+      "category": "data-analysis",
+      "path": "data-analysis/data-visualization/SKILL.md"
+    },
+    {
+      "name": "statistical-analysis",
+      "category": "data-analysis",
+      "path": "data-analysis/statistical-analysis/SKILL.md"
+    },
+    {
+      "name": "data-cleaning",
+      "category": "data-analysis",
+      "path": "data-analysis/data-cleaning/SKILL.md"
+    },
+    {
+      "name": "error-diagnosis",
+      "category": "troubleshooting-maintenance",
+      "path": "troubleshooting-maintenance/error-diagnosis/SKILL.md"
+    },
+    {
+      "name": "network-troubleshooting",
+      "category": "troubleshooting-maintenance",
+      "path": "troubleshooting-maintenance/network-troubleshooting/SKILL.md"
+    },
+    {
+      "name": "software-installation",
+      "category": "troubleshooting-maintenance",
+      "path": "troubleshooting-maintenance/software-installation/SKILL.md"
+    },
+    {
+      "name": "system-configuration",
+      "category": "troubleshooting-maintenance",
+      "path": "troubleshooting-maintenance/system-configuration/SKILL.md"
+    },
+    {
+      "name": "performance-optimization",
+      "category": "troubleshooting-maintenance",
+      "path": "troubleshooting-maintenance/performance-optimization/SKILL.md"
+    },
+    {
+      "name": "log-analysis",
+      "category": "troubleshooting-maintenance",
+      "path": "troubleshooting-maintenance/log-analysis/SKILL.md"
+    },
+    {
+      "name": "image-generation",
+      "category": "creative-production",
+      "path": "creative-production/image-generation/SKILL.md"
+    },
+    {
+      "name": "video-production",
+      "category": "creative-production",
+      "path": "creative-production/video-production/SKILL.md"
+    },
+    {
+      "name": "audio-production",
+      "category": "creative-production",
+      "path": "creative-production/audio-production/SKILL.md"
+    },
+    {
+      "name": "story-writing",
+      "category": "creative-production",
+      "path": "creative-production/story-writing/SKILL.md"
+    },
+    {
+      "name": "screenplay-writing",
+      "category": "creative-production",
+      "path": "creative-production/screenplay-writing/SKILL.md"
+    },
+    {
+      "name": "video-editing",
+      "category": "creative-production",
+      "path": "creative-production/video-editing/SKILL.md"
+    },
+    {
+      "name": "subtitle-generation",
+      "category": "creative-production",
+      "path": "creative-production/subtitle-generation/SKILL.md"
+    },
+    {
+      "name": "social-media-content",
+      "category": "creative-production",
+      "path": "creative-production/social-media-content/SKILL.md"
+    }
+  ]
+}

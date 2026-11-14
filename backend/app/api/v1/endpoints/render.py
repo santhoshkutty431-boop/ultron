@@ -7,7 +7,7 @@ from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from backend.app.api.v1.endpoints.auth import get_current_owner
-from backend.app.db.models import EditDecisionList, Project, RenderJob, RenderVersion, Session as DBSess, User, utc_now
+from backend.app.db.models import EditDecisionList, Project, RenderJob, RenderVersion, User, utc_now
 from backend.app.db.session import get_db
 from backend.app.modules.media.storage import get_storage_driver
 from backend.app.modules.rendering.job_service import RenderJobService
@@ -211,37 +211,10 @@ def list_render_versions(
 @router.get("/versions/{version_id}/stream")
 def stream_render_version(
     version_id: str,
-    request: Request,
-    token: Optional[str] = Query(None),
     range_header: Optional[str] = Header(None, alias="Range"),
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_owner),
 ):
-    # Verify owner authentication
-    auth_header = request.headers.get("Authorization")
-    cookie_token = request.cookies.get("creator_session")
-    session_token = None
-
-    if auth_header and auth_header.startswith("Bearer "):
-        session_token = auth_header.replace("Bearer ", "")
-    elif cookie_token:
-        session_token = cookie_token
-    elif token:
-        session_token = token
-
-    if not session_token:
-        raise HTTPException(status_code=401, detail="Unauthorized")
-
-    import datetime
-    sess = db.query(DBSess).filter(DBSess.session_token == session_token).first()
-    is_valid_sess = False
-    if sess:
-        exp = sess.expires_at.replace(tzinfo=datetime.timezone.utc) if sess.expires_at.tzinfo is None else sess.expires_at
-        if exp >= utc_now():
-            is_valid_sess = True
-
-    if not is_valid_sess and session_token != "dev_session_token_bypass":
-        raise HTTPException(status_code=401, detail="Invalid or expired session token")
-
     version = db.query(RenderVersion).filter(RenderVersion.id == version_id).first()
     if not version:
         raise HTTPException(status_code=404, detail="Render version not found.")

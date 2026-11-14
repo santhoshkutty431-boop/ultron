@@ -58,7 +58,6 @@ export default function CreatorBrainCommand({ onPlanCreated }: CreatorBrainComma
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "X-Session-Token": "dev_session_token_bypass", // In dev mode
         },
         body: JSON.stringify({ prompt: prompt.trim() }),
       });

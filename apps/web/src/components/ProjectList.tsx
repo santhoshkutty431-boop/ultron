@@ -39,7 +39,6 @@ export default function ProjectList({
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "X-Session-Token": "dev_session_token_bypass",
         },
         body: JSON.stringify({
           name: name.trim(),

@@ -1574,6 +1574,151 @@ def create_bridge_mcp_server(
             ctx=ctx,
         )
 
+    # =========================================================================
+    # UNIVERSAL CONNECTORS HUB OPERATOR TOOLS
+    # =========================================================================
+
+    @server.tool(
+        name="operator_list_connectors",
+        description="Lists all external service connectors (MCP, OpenAPI REST, Custom HTTP, Webhooks, Local Tools) configured in the Universal Connectors Hub.",
+    )
+    async def operator_list_connectors(
+        auth_token: Optional[str] = None,
+        ctx: Optional[Context] = None,
+    ) -> str:
+        from backend.app.modules.connectors.service import UniversalConnectorService
+
+        def _list(service: CreatorBridgeService, _c: BridgeClient, _t: BridgeClientToken) -> List[Dict[str, Any]]:
+            return UniversalConnectorService.list_connectors(service.db)
+
+        return execute_operator_read(
+            tool_name="operator_list_connectors",
+            required_scope="operator:read",
+            handler=_list,
+            auth_token=auth_token,
+            ctx=ctx,
+        )
+
+    @server.tool(
+        name="operator_get_connector_details",
+        description="Retrieves configuration, health status, and full tool capability manifest for a connector.",
+    )
+    async def operator_get_connector_details(
+        connector_id: str,
+        auth_token: Optional[str] = None,
+        ctx: Optional[Context] = None,
+    ) -> str:
+        from backend.app.modules.connectors.service import UniversalConnectorService
+
+        def _details(service: CreatorBridgeService, _c: BridgeClient, _t: BridgeClientToken) -> Dict[str, Any]:
+            res = UniversalConnectorService.get_connector(connector_id, service.db)
+            if not res:
+                raise DocumentNotFoundError(f"Connector '{connector_id}' not found.")
+            return res
+
+        return execute_operator_read(
+            tool_name="operator_get_connector_details",
+            required_scope="operator:read",
+            handler=_details,
+            auth_token=auth_token,
+            ctx=ctx,
+        )
+
+    @server.tool(
+        name="operator_discover_connector_tools",
+        description="Triggers capability discovery on a connector to register new tools and input schemas into the Dynamic Tool Registry.",
+    )
+    async def operator_discover_connector_tools(
+        connector_id: str,
+        auth_token: Optional[str] = None,
+        ctx: Optional[Context] = None,
+    ) -> str:
+        from backend.app.modules.connectors.service import UniversalConnectorService
+
+        def _discover(service: CreatorBridgeService, _c: BridgeClient, _t: BridgeClientToken) -> Dict[str, Any]:
+            tools = asyncio.run(UniversalConnectorService.discover_tools(connector_id, service.db))
+            return {"connector_id": connector_id, "discovered_count": len(tools), "tools": [t.tool_id for t in tools]}
+
+        return execute_operator_write(
+            tool_name="operator_discover_connector_tools",
+            required_scope="operator:write",
+            action_name="OPERATOR_CONNECTOR_DISCOVERED",
+            resource_type="CONNECTOR",
+            resource_id=connector_id,
+            handler=_discover,
+            auth_token=auth_token,
+            ctx=ctx,
+        )
+
+    @server.tool(
+        name="operator_search_brain_tools",
+        description="Searches all available external tools in the Dynamic Tool Registry by natural-language intent for Creator Brain capability selection.",
+    )
+    async def operator_search_brain_tools(
+        intent: str,
+        limit: int = 5,
+        auth_token: Optional[str] = None,
+        ctx: Optional[Context] = None,
+    ) -> str:
+        from backend.app.modules.connectors.registry import global_dynamic_tool_registry
+
+        def _search(service: CreatorBridgeService, _c: BridgeClient, _t: BridgeClientToken) -> List[Dict[str, Any]]:
+            return global_dynamic_tool_registry.search_tools(intent=intent, db=service.db, limit=limit)
+
+        return execute_operator_read(
+            tool_name="operator_search_brain_tools",
+            required_scope="operator:read",
+            handler=_search,
+            auth_token=auth_token,
+            ctx=ctx,
+        )
+
+    @server.tool(
+        name="operator_execute_connector_tool",
+        description="Executes an authorized connected tool through the secure execution gateway with risk policy checks and secret redaction.",
+    )
+    async def operator_execute_connector_tool(
+        tool_id: str,
+        parameters_json: str = "{}",
+        is_owner_authorized: bool = False,
+        auth_token: Optional[str] = None,
+        ctx: Optional[Context] = None,
+    ) -> str:
+        from backend.app.modules.connectors.gateway import ConnectorExecutionGateway
+
+        def _exec(service: CreatorBridgeService, client: BridgeClient, _t: BridgeClientToken) -> Dict[str, Any]:
+            try:
+                params = json.loads(parameters_json)
+            except Exception:
+                params = {}
+            res = asyncio.run(
+                ConnectorExecutionGateway.execute_tool(
+                    tool_id=tool_id,
+                    parameters=params,
+                    initiated_by=client.client_name,
+                    is_owner_authorized=is_owner_authorized,
+                    db=service.db,
+                )
+            )
+            return {
+                "tool_id": tool_id,
+                "success": res.success,
+                "result": res.result_data,
+                "duration_ms": res.duration_ms,
+                "error_message": res.error_message,
+            }
+
+        return execute_operator_write(
+            tool_name="operator_execute_connector_tool",
+            required_scope="operator:write",
+            action_name="OPERATOR_CONNECTOR_TOOL_EXECUTED",
+            resource_type="CONNECTOR_CAPABILITY",
+            resource_id=tool_id,
+            handler=_exec,
+            auth_token=auth_token,
+            ctx=ctx,
+        )
+
     return server
 
 

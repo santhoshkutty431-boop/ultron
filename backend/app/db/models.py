@@ -1343,3 +1343,115 @@ class MissionAuditEvent(Base):
     created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
 
     mission = relationship("ProductionMission", back_populates="audit_events")
+
+
+# Universal Connectors Hub models
+from backend.app.modules.connectors.models import (
+    Connector,
+    ConnectorCredential,
+    ConnectorCapability,
+    ConnectorPermission,
+    ConnectorExecution,
+    ConnectorActionApproval,
+    WebhookSubscription,
+    WebhookDelivery,
+    ConnectorAuditEvent,
+)
+
+# ULTRON Skills models
+from backend.app.modules.skills.models import (
+    SkillRecord,
+    SkillAuditRecord,
+)
+
+# ULTRON AI Intelligence & Model Provider Layer models
+from backend.app.modules.ai_intelligence.models import (
+    ModelProviderRecord,
+    ModelRegistrationRecord,
+    ModelRoutingProfileRecord,
+    ModelUsageAuditRecord,
+)
+
+# ULTRON Core models
+from backend.app.modules.ultron_core.db_models import (
+    UltronTask,
+    UltronObjective,
+    UltronTaskCheckpoint,
+    UltronBuildStage,
+    UltronBuildComponent,
+    UltronBuildDependency,
+    UltronBuildEvent,
+)
+
+# ULTRON Stage 7 LangGraph Super Agent Runtime models
+from backend.app.modules.agent_runtime.db_models import (
+    UltronMissionRecord,
+    UltronProgressRecord,
+    UltronSpecialistRecord,
+    UltronQualityVerificationRecord,
+    UltronWatchdogAlertRecord,
+)
+
+# ULTRON Stage 8 Advanced Memory & Knowledge models
+from backend.app.modules.memory.db_models import (
+    UltronMemoryRecord,
+    UltronMemoryRelationshipRecord,
+    UltronDocumentChunkRecord,
+    UltronMemoryAuditRecord,
+)
+
+# ULTRON Stage 9 Kingdom Management & Parallel Execution models
+from backend.app.modules.kingdom.db_models import (
+    UltronDepartmentRecord,
+    UltronKingdomAgentRecord,
+    UltronWorkerRecord,
+    UltronObservationRecord,
+    UltronEvaluationRecord,
+    UltronIncidentRecord,
+    UltronResourceRecord,
+    UltronOperationalReportRecord,
+)
+
+# ULTRON Stage 10 Universal Device & Service Access models
+from backend.app.modules.universal_access.db_models import (
+    UltronDeviceRecord,
+    UltronServiceRecord,
+    UltronAccessCredentialRecord,
+    UltronAccessSessionRecord,
+    UltronAccessAuditRecord,
+)
+
+# ULTRON Stage 11 & Stage 12 Full Skill Kingdom & Evolution models
+from backend.app.modules.skill_kingdom.db_models import (
+    UltronSkillRecord,
+    UltronSkillVersionRecord,
+    UltronSkillCompositionRecord,
+    UltronSkillActivationRecord,
+    UltronSkillEvaluationRecord,
+    UltronSkillGapRecord,
+    UltronSkillEvolutionRunRecord,
+    UltronSkillCandidateRecord,
+    UltronSkillBenchmarkRecord,
+    UltronSkillRegressionRecord,
+    SkillLifecycleState,
+    SkillRiskLevel,
+    SkillExecutionMode,
+    SkillPackageType,
+    SkillCandidateTrustState,
+    SkillEvolutionRunStatus,
+)
+
+# ULTRON Stage 13 Command Centre models
+from backend.app.modules.command_centre.db_models import (
+    UltronCommandAuditRecord,
+    UltronCommandSessionRecord,
+    OperationalMode,
+    AlertLevel,
+)
+
+# ULTRON Stage 14 Production Hardening models
+from backend.app.modules.production_hardening.db_models import (
+    UltronHardeningAuditRecord,
+    UltronScenarioExecutionRecord,
+    AuditVerdict,
+)

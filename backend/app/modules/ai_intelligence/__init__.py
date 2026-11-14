@@ -1,0 +1,71 @@
+from backend.app.modules.ai_intelligence.gateway import ModelExecutionGateway
+from backend.app.modules.ai_intelligence.identity import UltronIdentityConfig, global_ultron_identity
+from backend.app.modules.ai_intelligence.models import (
+    ModelProviderRecord,
+    ModelRegistrationRecord,
+    ModelRoutingProfileRecord,
+    ModelUsageAuditRecord,
+)
+from backend.app.modules.ai_intelligence.registry import ModelRegistry, RegisteredModel
+from backend.app.modules.ai_intelligence.router import IntelligentModelRouter, RoutingDecision
+from backend.app.modules.ai_intelligence.schemas import (
+    Message,
+    MessageRole,
+    ModelAuthError,
+    ModelBudgetExceededError,
+    ModelCapability,
+    ModelContextOverflowError,
+    ModelModality,
+    ModelProviderError,
+    ModelRateLimitError,
+    ModelRequest,
+    ModelResponse,
+    ModelStreamChunk,
+    ModelTimeoutError,
+    ModelUnavailableError,
+    ModelUnsupportedCapabilityError,
+    ProviderHealthStatus,
+    ProviderType,
+    TaskProfile,
+    TokenUsage,
+    ToolCallProposal,
+)
+from backend.app.modules.ai_intelligence.service import UniversalModelService, global_model_service
+from backend.app.modules.ai_intelligence.tool_bridge import ModelToolBridge
+
+__all__ = [
+    "UniversalModelService",
+    "global_model_service",
+    "IntelligentModelRouter",
+    "RoutingDecision",
+    "ModelRegistry",
+    "RegisteredModel",
+    "ModelExecutionGateway",
+    "ModelToolBridge",
+    "UltronIdentityConfig",
+    "global_ultron_identity",
+    "ModelRequest",
+    "ModelResponse",
+    "ModelStreamChunk",
+    "Message",
+    "MessageRole",
+    "ToolCallProposal",
+    "TokenUsage",
+    "TaskProfile",
+    "ModelCapability",
+    "ModelModality",
+    "ProviderType",
+    "ProviderHealthStatus",
+    "ModelProviderError",
+    "ModelAuthError",
+    "ModelRateLimitError",
+    "ModelContextOverflowError",
+    "ModelUnavailableError",
+    "ModelTimeoutError",
+    "ModelUnsupportedCapabilityError",
+    "ModelBudgetExceededError",
+    "ModelProviderRecord",
+    "ModelRegistrationRecord",
+    "ModelRoutingProfileRecord",
+    "ModelUsageAuditRecord",
+]

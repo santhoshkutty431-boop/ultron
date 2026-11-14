@@ -8,6 +8,7 @@ from backend.app.api.v1.endpoints import (
     approval,
     auth,
     bridge,
+    connectors,
     creative,
     creator_brain,
     devices,
@@ -16,12 +17,22 @@ from backend.app.api.v1.endpoints import (
     highlights,
     media,
     missions,
+    models,
     monitoring,
     projects,
     render,
+    skills,
     social,
     system,
     transcripts,
+    ultron_core,
+    agent_runtime,
+    memory,
+    kingdom,
+    universal_access,
+    skill_kingdom,
+    command_centre,
+    production_hardening,
 )
 from backend.app.core.config import settings
 from backend.app.core.logging import get_logger, set_correlation_id
@@ -43,7 +54,6 @@ bridge_mcp_security = TransportSecuritySettings(
         "testserver",
         "127.0.0.1",
         "localhost",
-        "*",
     ],
 )
 bridge_mcp_app = bridge_mcp_server.streamable_http_app(
@@ -54,6 +64,16 @@ bridge_mcp_app = bridge_mcp_server.streamable_http_app(
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    if settings.APP_ENV.lower() in {"production", "prod"}:
+        if settings.DEBUG:
+            raise RuntimeError("DEBUG must be disabled in production.")
+        if settings.SESSION_SECRET == "creator_os_default_insecure_dev_session_secret_change_me_32b":
+            raise RuntimeError("SESSION_SECRET must be set to a unique production secret.")
+        if (
+            not os.getenv("CREATOR_CONNECTORS_SECRET_KEY")
+            and settings.SECRET_ENCRYPTION_KEY == "creator_os_encryption_key_32bytes_sample_dev!"
+        ):
+            raise RuntimeError("Set CREATOR_CONNECTORS_SECRET_KEY or SECRET_ENCRYPTION_KEY before production startup.")
     # Startup: Ensure tables exist
     logger.info("Initializing CREATOR OS Backend Application...")
     Base.metadata.create_all(bind=engine)
@@ -128,6 +148,17 @@ app.include_router(monitoring.router, prefix=settings.API_PREFIX)
 app.include_router(system.router, prefix=settings.API_PREFIX)
 app.include_router(bridge.router, prefix=f"{settings.API_PREFIX}/bridge")
 app.include_router(missions.router, prefix=f"{settings.API_PREFIX}/missions", tags=["missions"])
+app.include_router(connectors.router, prefix=f"{settings.API_PREFIX}/connectors", tags=["connectors"])
+app.include_router(skills.router, prefix=f"{settings.API_PREFIX}/skills", tags=["skills"])
+app.include_router(models.router, prefix=f"{settings.API_PREFIX}/models", tags=["models"])
+app.include_router(ultron_core.router, prefix=f"{settings.API_PREFIX}/core", tags=["core"])
+app.include_router(agent_runtime.router, prefix=f"{settings.API_PREFIX}/agent_runtime", tags=["agent_runtime"])
+app.include_router(memory.router, prefix=f"{settings.API_PREFIX}/memory", tags=["memory"])
+app.include_router(kingdom.router, prefix=f"{settings.API_PREFIX}/kingdom", tags=["kingdom"])
+app.include_router(universal_access.router, prefix=f"{settings.API_PREFIX}/access", tags=["universal_access"])
+app.include_router(skill_kingdom.router, prefix=f"{settings.API_PREFIX}/skill-kingdom", tags=["skill_kingdom"])
+app.include_router(command_centre.router, prefix=f"{settings.API_PREFIX}/command-centre", tags=["command_centre"])
+app.include_router(production_hardening.router, prefix=f"{settings.API_PREFIX}/hardening", tags=["production_hardening"])
 
 # Mount Official MCP Streamable HTTP Application
 app.mount("/mcp", bridge_mcp_app)

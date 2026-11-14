@@ -15,7 +15,7 @@ export default function SystemStatusView() {
       const [healthRes, provRes] = await Promise.all([
         fetch("/api/v1/health"),
         fetch("/api/v1/brain/providers", {
-          headers: { "X-Session-Token": "dev_session_token_bypass" },
+          credentials: "include",
         }),
       ]);
       if (healthRes.ok) setHealth(await healthRes.json());

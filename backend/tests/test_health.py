@@ -3,7 +3,7 @@ def test_health_check(client):
     assert response.status_code == 200
     data = response.json()
     assert "status" in data
-    assert data["app_name"] == "CREATOR OS"
+    assert data["app_name"] == "ULTRON"
     assert "services" in data
     assert data["services"]["database"]["status"] == "UP"
     assert data["services"]["ffmpeg"]["status"] == "UP"

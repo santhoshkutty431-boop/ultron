@@ -54,7 +54,7 @@ export default function SocialAccountsView() {
   const fetchAccounts = async () => {
     try {
       setLoading(true);
-      const res = await fetch("http://localhost:8000/api/v1/social/accounts", {
+      const res = await fetch("/api/v1/social/accounts", {
         headers: { Authorization: "Bearer dev_token_owner_1" },
       });
       if (res.ok) {
@@ -64,7 +64,7 @@ export default function SocialAccountsView() {
         setError(`Failed to load accounts: HTTP ${res.status}`);
       }
     } catch (err) {
-      setError("Cannot reach backend server at http://localhost:8000.");
+      setError("Cannot reach backend server.");
     } finally {
       setLoading(false);
     }
@@ -72,7 +72,7 @@ export default function SocialAccountsView() {
 
   const fetchConfig = async () => {
     try {
-      const res = await fetch("http://localhost:8000/api/v1/social/status");
+      const res = await fetch("/api/v1/social/status");
       if (res.ok) {
         const data = await res.json();
         setConfigStatus(data);
@@ -94,8 +94,8 @@ export default function SocialAccountsView() {
     try {
       const endpoint =
         platform === "YOUTUBE"
-          ? `http://localhost:8000/api/v1/social/oauth/youtube/authorize?redirect_uri=${encodeURIComponent(callbackUri)}`
-          : `http://localhost:8000/api/v1/social/oauth/instagram/authorize?redirect_uri=${encodeURIComponent(callbackUri)}`;
+          ? `/api/v1/social/oauth/youtube/authorize?redirect_uri=${encodeURIComponent(callbackUri)}`
+          : `/api/v1/social/oauth/instagram/authorize?redirect_uri=${encodeURIComponent(callbackUri)}`;
 
       const res = await fetch(endpoint, {
         headers: { Authorization: "Bearer dev_token_owner_1" },
@@ -121,8 +121,8 @@ export default function SocialAccountsView() {
     try {
       const endpoint =
         connectingPlatform === "YOUTUBE"
-          ? `http://localhost:8000/api/v1/social/oauth/youtube/callback?code=${encodeURIComponent(authCode)}&state=mock_state&redirect_uri=${encodeURIComponent(callbackUri)}`
-          : `http://localhost:8000/api/v1/social/oauth/instagram/callback?code=${encodeURIComponent(authCode)}&state=mock_state&redirect_uri=${encodeURIComponent(callbackUri)}`;
+          ? `/api/v1/social/oauth/youtube/callback?code=${encodeURIComponent(authCode)}&state=mock_state&redirect_uri=${encodeURIComponent(callbackUri)}`
+          : `/api/v1/social/oauth/instagram/callback?code=${encodeURIComponent(authCode)}&state=mock_state&redirect_uri=${encodeURIComponent(callbackUri)}`;
 
       const res = await fetch(endpoint, {
         headers: { Authorization: "Bearer dev_token_owner_1" },
@@ -144,7 +144,7 @@ export default function SocialAccountsView() {
   const handleHealthCheck = async (accountId: string) => {
     setError(null);
     try {
-      const res = await fetch(`http://localhost:8000/api/v1/social/accounts/${accountId}/health`, {
+      const res = await fetch(`/api/v1/social/accounts/${accountId}/health`, {
         method: "POST",
         headers: { Authorization: "Bearer dev_token_owner_1" },
       });
@@ -163,7 +163,7 @@ export default function SocialAccountsView() {
   const handleDisconnect = async (accountId: string) => {
     if (!confirm("Are you sure you want to disconnect this social account?")) return;
     try {
-      const res = await fetch(`http://localhost:8000/api/v1/social/accounts/${accountId}/disconnect`, {
+      const res = await fetch(`/api/v1/social/accounts/${accountId}/disconnect`, {
         method: "POST",
         headers: { Authorization: "Bearer dev_token_owner_1" },
       });

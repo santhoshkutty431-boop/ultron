@@ -109,7 +109,6 @@ interface AutopilotMissionPanelProps {
 
 const HEADERS = {
   "Content-Type": "application/json",
-  "X-Session-Token": "dev_session_token_bypass",
 };
 
 const TERMINAL_STATUSES = new Set(["COMPLETED", "CANCELLED", "FAILED"]);
@@ -648,7 +647,7 @@ export default function AutopilotMissionPanel({ projectId }: AutopilotMissionPan
                     <video
                       controls
                       className="w-full rounded-lg border border-surface-700 bg-black max-h-72"
-                      src={`/api/v1/render/versions/${activeMission.final_output.render_version_id}/stream?token=dev_session_token_bypass`}
+                      src={`/api/v1/render/versions/${activeMission.final_output.render_version_id}/stream`}
                     />
                     <div className="text-xs space-y-2">
                       <div className="p-2.5 rounded-lg bg-surface-900 border border-surface-800">

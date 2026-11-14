@@ -33,7 +33,7 @@ export default function PublishingCalendarView() {
   const fetchCalendar = async () => {
     setLoading(true);
     try {
-      const res = await fetch("http://localhost:8000/api/v1/social/calendar", {
+      const res = await fetch("/api/v1/social/calendar", {
         headers: { Authorization: "Bearer dev_token_owner_1" },
       });
       if (res.ok) {

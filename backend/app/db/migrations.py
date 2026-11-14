@@ -7,6 +7,7 @@ logger = get_logger("creator_os.db.migrations")
 
 # (table, column, sqlite_def, pg_def)
 CORE_COLUMN_MIGRATIONS: List[Tuple[str, str, str, str]] = [
+    ("connector_action_approvals", "parameters_encrypted", "TEXT", "TEXT"),
     ("approval_requests", "visibility", "VARCHAR(32) DEFAULT 'PUBLIC'", "VARCHAR(32) DEFAULT 'PUBLIC'"),
     ("approval_requests", "approval_nonce", "VARCHAR(64)", "VARCHAR(64)"),
     ("approval_requests", "approval_expires_at", "DATETIME", "TIMESTAMP WITH TIME ZONE"),

@@ -2,8 +2,8 @@ import "./globals.css";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "CREATOR OS — Bilingual AI Production Platform",
-  description: "Creator-first AI entertainment video creation and long-video-to-shorts repurposing.",
+  title: "ULTRON — Personal AI & Creator Studio",
+  description: "ULTRON is an owner-controlled personal AI assistant and creator studio.",
 };
 
 export default function RootLayout({

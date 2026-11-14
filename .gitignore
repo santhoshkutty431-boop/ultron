@@ -34,6 +34,9 @@ logs/
 *.sqlite
 *.sqlite3
 *.db
+*.db-shm
+*.db-wal
+*.db-journal
 local_storage/
 storage/
 .creator_agent_config.json
@@ -46,6 +49,11 @@ renders/
 htmlcov/
 .turbo/
 .eslintcache
+*.tsbuildinfo
+*.zip
+
+# Temporary scripts and scratch
+scripts/scratch/
 
 # Sensitive credentials
 .env

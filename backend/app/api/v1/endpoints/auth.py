@@ -12,6 +12,7 @@ from backend.app.core.security import (
 )
 from backend.app.db.models import AuditLog, Session as DBSession, User
 from backend.app.db.session import get_db
+from backend.app.core.config import settings
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
@@ -62,8 +63,9 @@ def get_current_owner(
     if authorization and authorization.startswith("Bearer "):
         bearer_token = authorization.split("Bearer ", 1)[1].strip()
 
-    token = bearer_token or x_session_token or creator_session
-    if not token:
+    # Keep bearer credentials out of URLs, where proxies, browser history, and access logs can retain them.
+    resolved_token = bearer_token or x_session_token or creator_session
+    if not resolved_token:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Authentication session token required."
@@ -71,7 +73,7 @@ def get_current_owner(
 
     db_sess = (
         db.query(DBSession)
-        .filter(DBSession.session_token == token)
+        .filter(DBSession.session_token == resolved_token)
         .first()
     )
 
@@ -98,6 +100,12 @@ def get_current_owner(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="User account is inactive or not found."
+        )
+
+    if user.role.upper() != "OWNER":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This session does not have owner privileges."
         )
 
     return user
@@ -204,7 +212,7 @@ def login(req: LoginRequest, request: Request, response: Response, db: Session =
         value=token,
         httponly=True,
         samesite="lax",
-        secure=False  # True in HTTPS production
+        secure=settings.APP_ENV.lower() in {"production", "prod"},
     )
 
     # Set CSRF cookie (readable by JS to include in X-CSRF-Token header)
@@ -213,7 +221,7 @@ def login(req: LoginRequest, request: Request, response: Response, db: Session =
         value=csrf_token,
         httponly=False,
         samesite="lax",
-        secure=False
+        secure=settings.APP_ENV.lower() in {"production", "prod"},
     )
 
     log_auth_event(

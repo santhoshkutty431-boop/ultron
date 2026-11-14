@@ -12,14 +12,14 @@ class Settings(BaseSettings):
         extra="ignore"
     )
 
-    APP_NAME: str = "CREATOR OS"
+    APP_NAME: str = "ULTRON"
     APP_VERSION: str = "0.1.0"
     APP_ENV: str = "development"
     DEBUG: bool = True
 
     API_PREFIX: str = "/api/v1"
     APP_BASE_URL: str = "http://localhost:3000"
-    API_BASE_URL: str = "http://localhost:8000"
+    API_BASE_URL: str = "http://localhost:8001"
 
     # Database: Supports SQLite for zero-dependency local dev and PostgreSQL for staging/prod
     DATABASE_URL: str = "sqlite:///./creator_os.db"
@@ -57,13 +57,29 @@ class Settings(BaseSettings):
     # Meta Graph API Version (Centralized configuration)
     META_GRAPH_API_VERSION: str = "v27.0"
 
+    # ULTRON Skills System
+    SKILLS_DIR: str = str(Path(__file__).resolve().parents[3] / "packages" / "skills")
+    SKILLS_MAX_TOKEN_BUDGET: int = 8000
+    SKILLS_MAX_COUNT: int = 5
+
     # CORS
     CORS_ORIGINS: List[str] = [
         "http://localhost:3000",
         "http://127.0.0.1:3000",
         "http://localhost:8000",
-        "http://127.0.0.1:8000"
+        "http://127.0.0.1:8000",
+        "http://localhost:8001",
+        "http://127.0.0.1:8001",
     ]
+
+    # InstaBox 5-Node SuperCluster Distributed Intelligence Configuration
+    INSTABOX_ENABLED: bool = True
+    INSTABOX_GATEWAY_URL: str = "http://127.0.0.1:8000"
+    INSTABOX_OPENAI_BASE_URL: str = "http://127.0.0.1:8000/v1"
+    INSTABOX_STATUS_URL: str = "http://127.0.0.1:8000/api/status"
+    INSTABOX_ENDPOINTS_PATH: str = "C:/Users/Admin/Music/instabox.sh/llm_endpoints.json"
+    INSTABOX_TIMEOUT: float = 120.0
+    INSTABOX_MAX_CONCURRENT_PER_NODE: int = 4
 
     # Optional AI Providers (Default empty: truthful NOT_CONFIGURED state)
     TEXT_MODEL_PROVIDER: Optional[str] = None
@@ -82,7 +98,7 @@ class Settings(BaseSettings):
     GOOGLE_CLIENT_SECRET: Optional[str] = None
     META_APP_ID: Optional[str] = None
     META_APP_SECRET: Optional[str] = None
-    OAUTH_REDIRECT_BASE_URL: str = "http://localhost:8000"
+    OAUTH_REDIRECT_BASE_URL: str = "http://localhost:8001"
 
 
 settings = Settings()

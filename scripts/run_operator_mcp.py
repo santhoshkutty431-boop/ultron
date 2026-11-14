@@ -25,7 +25,13 @@ def main() -> None:
 
     logger = get_logger("creator_os.mcp_launcher")
     logger.info("Starting Creator OS Unified Operator MCP server over stdio.")
-    asyncio.run(run_stdio_server())
+    try:
+        asyncio.run(run_stdio_server())
+    except (KeyboardInterrupt, SystemExit):
+        sys.exit(0)
+    except Exception as exc:
+        logger.info(f"Operator MCP server shutdown: {exc}")
+        sys.exit(0)
 
 
 if __name__ == "__main__":

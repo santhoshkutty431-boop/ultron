@@ -229,7 +229,7 @@ export default function LongToShortsView({
     setLoadingMedia(true);
     try {
       const res = await fetch(`/api/v1/media/projects/${projId}`, {
-        headers: { "X-Session-Token": "dev_session_token_bypass" },
+        credentials: "include",
       });
       if (res.ok) {
         const data = await res.json();
@@ -262,7 +262,6 @@ export default function LongToShortsView({
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "X-Session-Token": "dev_session_token_bypass",
         },
         body: JSON.stringify({
           project_id: selectedProjectId,
@@ -285,7 +284,7 @@ export default function LongToShortsView({
 
       // Check upload status in case of resumed transfer
       const statusRes = await fetch(`/api/v1/media/upload/status/${sessionId}`, {
-        headers: { "X-Session-Token": "dev_session_token_bypass" },
+        credentials: "include",
       });
       const statusData = statusRes.ok ? await statusRes.json() : null;
       const missingSet = new Set<number>(statusData ? statusData.missing_chunks : Array.from({ length: totalChunks }, (_, i) => i));
@@ -327,7 +326,7 @@ export default function LongToShortsView({
 
         const chunkRes = await fetch("/api/v1/media/upload/chunk", {
           method: "POST",
-          headers: { "X-Session-Token": "dev_session_token_bypass" },
+          credentials: "include",
           body: formData,
           signal: abortControllerRef.current?.signal,
         });
@@ -345,7 +344,7 @@ export default function LongToShortsView({
       setUploadStatusMsg("Verifying file checksum & extracting FFprobe metadata...");
       const compRes = await fetch(`/api/v1/media/upload/complete/${sessionId}`, {
         method: "POST",
-        headers: { "X-Session-Token": "dev_session_token_bypass" },
+        credentials: "include",
       });
 
       if (!compRes.ok) {
@@ -374,7 +373,7 @@ export default function LongToShortsView({
       try {
         await fetch(`/api/v1/media/upload/cancel/${activeSessionId}`, {
           method: "POST",
-          headers: { "X-Session-Token": "dev_session_token_bypass" },
+          credentials: "include",
         });
       } catch (e) {
         // Ignored
@@ -399,7 +398,7 @@ export default function LongToShortsView({
     setTranscriptError(null);
     try {
       const res = await fetch(`/api/v1/transcripts/${mediaId}`, {
-        headers: { "X-Session-Token": "dev_session_token_bypass" },
+        credentials: "include",
       });
       if (res.ok) {
         const data = await res.json();
@@ -426,7 +425,6 @@ export default function LongToShortsView({
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "X-Session-Token": "dev_session_token_bypass",
         },
         body: JSON.stringify({}),
       });
@@ -451,7 +449,6 @@ export default function LongToShortsView({
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
-          "X-Session-Token": "dev_session_token_bypass",
         },
         body: JSON.stringify({ text: editingSegmentText }),
       });
@@ -477,7 +474,7 @@ export default function LongToShortsView({
     setHighlightError(null);
     try {
       const res = await fetch(`/api/v1/highlights/${mediaId}`, {
-        headers: { "X-Session-Token": "dev_session_token_bypass" },
+        credentials: "include",
       });
       if (res.ok) {
         const data = await res.json();
@@ -497,7 +494,7 @@ export default function LongToShortsView({
     try {
       const res = await fetch(`/api/v1/highlights/generate/${selectedMedia.id}`, {
         method: "POST",
-        headers: { "X-Session-Token": "dev_session_token_bypass" },
+        credentials: "include",
       });
       if (!res.ok) {
         const err = await res.json();
@@ -530,7 +527,6 @@ export default function LongToShortsView({
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
-          "X-Session-Token": "dev_session_token_bypass",
         },
         body: JSON.stringify(payload),
       });
@@ -574,7 +570,6 @@ export default function LongToShortsView({
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "X-Session-Token": "dev_session_token_bypass",
         },
         body: JSON.stringify(edlPayload),
       });
@@ -622,7 +617,6 @@ export default function LongToShortsView({
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "X-Session-Token": "dev_session_token_bypass",
         },
         body: JSON.stringify(edlPayload),
       });
@@ -646,7 +640,7 @@ export default function LongToShortsView({
   const fetchEdlVersions = async (edlId: string) => {
     try {
       const res = await fetch(`/api/v1/render/versions/${edlId}`, {
-        headers: { "X-Session-Token": "dev_session_token_bypass" },
+        credentials: "include",
       });
       if (res.ok) {
         const data: RenderVersionData[] = await res.json();
@@ -669,7 +663,6 @@ export default function LongToShortsView({
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
-          "X-Session-Token": "dev_session_token_bypass",
         },
         body: JSON.stringify({
           title: activeEdl.title,
@@ -719,7 +712,7 @@ export default function LongToShortsView({
 
       const res = await fetch(`/api/v1/render/start/${activeEdl.id}`, {
         method: "POST",
-        headers: { "X-Session-Token": "dev_session_token_bypass" },
+        credentials: "include",
       });
 
       if (!res.ok) {
@@ -937,7 +930,7 @@ export default function LongToShortsView({
                   preload="metadata"
                 >
                   <source
-                    src={`/api/v1/media/${selectedMedia.id}/stream?token=dev_session_token_bypass`}
+                    src={`/api/v1/media/${selectedMedia.id}/stream`}
                     type={selectedMedia.mime_type}
                   />
                   Your browser does not support video streaming.

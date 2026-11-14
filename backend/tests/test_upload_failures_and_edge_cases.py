@@ -246,14 +246,19 @@ def test_video_streaming_authentication_and_range_edge_cases(auth_context):
     no_auth_res = client.get(f"/api/v1/media/{media_id}/stream")
     assert no_auth_res.status_code == 401
 
-    # 2. Authenticated streaming with Query parameter token -> HTTP 200
+    # Query-string bearer credentials are rejected to avoid leaking sessions into logs/history.
     query_auth_res = client.get(f"/api/v1/media/{media_id}/stream?token={token}")
-    assert query_auth_res.status_code == 200
-    assert len(query_auth_res.content) == file_size
+    assert query_auth_res.status_code == 401
+
+    # Browser-compatible streaming uses the HttpOnly session cookie.
+    client.cookies.set("creator_session", token)
+    cookie_auth_res = client.get(f"/api/v1/media/{media_id}/stream")
+    assert cookie_auth_res.status_code == 200
+    assert len(cookie_auth_res.content) == file_size
 
     # 3. Valid Range request -> HTTP 206
     valid_range = client.get(
-        f"/api/v1/media/{media_id}/stream?token={token}",
+        f"/api/v1/media/{media_id}/stream",
         headers={"Range": "bytes=100-299"}
     )
     assert valid_range.status_code == 206
@@ -263,21 +268,21 @@ def test_video_streaming_authentication_and_range_edge_cases(auth_context):
 
     # 4. Out of bounds range -> HTTP 416
     oob_range = client.get(
-        f"/api/v1/media/{media_id}/stream?token={token}",
+        f"/api/v1/media/{media_id}/stream",
         headers={"Range": f"bytes={file_size + 100}-{file_size + 200}"}
     )
     assert oob_range.status_code == 416
 
     # 5. Start > End inverted range -> HTTP 416
     inverted_range = client.get(
-        f"/api/v1/media/{media_id}/stream?token={token}",
+        f"/api/v1/media/{media_id}/stream",
         headers={"Range": "bytes=500-100"}
     )
     assert inverted_range.status_code == 416
 
     # 6. Malformed range header -> HTTP 416
     malformed_range = client.get(
-        f"/api/v1/media/{media_id}/stream?token={token}",
+        f"/api/v1/media/{media_id}/stream",
         headers={"Range": "characters=0-100"}
     )
     assert malformed_range.status_code == 416

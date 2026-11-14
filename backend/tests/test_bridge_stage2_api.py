@@ -177,7 +177,7 @@ def test_rest_project_status(client, bridge_setup):
     )
     assert res.status_code == 200
     data = res.json()
-    assert data["project_name"] == "CREATOR OS"
+    assert data["project_name"] == "ULTRON"
     assert "version" in data
     assert "git_head" in data
     assert "total_tests" in data

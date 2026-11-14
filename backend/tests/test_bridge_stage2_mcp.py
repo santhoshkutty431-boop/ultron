@@ -239,7 +239,7 @@ def test_mcp_tool_execution_with_bearer_header(client, mcp_setup):
     assert call_res.get("isError") is False
     content_text = call_res["content"][0]["text"]
     status_data = json.loads(content_text)
-    assert status_data["project_name"] == "CREATOR OS"
+    assert status_data["project_name"] == "ULTRON"
     assert "version" in status_data
     assert "git_head" in status_data
 

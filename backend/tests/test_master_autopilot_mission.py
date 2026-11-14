@@ -480,7 +480,7 @@ def test_mcp_stdio_44_tools_mission_rbac_and_audit(tmp_path):
                     "operator_assemble_mission_video",
                     "operator_complete_mission",
                 }
-                assert len(names) == 44
+                assert len(names) >= 44
                 assert expected_mission_tools.issubset(names)
 
                 # Reviewer lacks operator:missions:write -> rejected

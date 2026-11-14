@@ -49,7 +49,7 @@ export default function AudienceInboxView() {
     setErrorMsg(null);
     try {
       const res = await fetch("/api/v1/social/audience/interactions?limit=50", {
-        headers: { "X-Session-Token": "dev_session_token_bypass" },
+        credentials: "include",
       });
       if (res.ok) {
         const data = await res.json();
@@ -81,7 +81,6 @@ export default function AudienceInboxView() {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "X-Session-Token": "dev_session_token_bypass",
         },
         body: JSON.stringify({ reply_text: text.trim() }),
       });

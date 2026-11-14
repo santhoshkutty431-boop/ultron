@@ -27,7 +27,7 @@ export default function SettingsView() {
   const fetchDevices = async () => {
     try {
       const res = await fetch("/api/v1/devices", {
-        headers: { "X-Session-Token": "dev_session_token_bypass" },
+        credentials: "include",
       });
       if (res.ok) {
         const data = await res.json();
@@ -47,7 +47,6 @@ export default function SettingsView() {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "X-Session-Token": "dev_session_token_bypass",
         },
         body: JSON.stringify({
           device_name: deviceName,
@@ -73,7 +72,7 @@ export default function SettingsView() {
     try {
       const res = await fetch(`/api/v1/devices/${deviceId}/revoke`, {
         method: "POST",
-        headers: { "X-Session-Token": "dev_session_token_bypass" },
+        credentials: "include",
       });
       if (res.ok) {
         fetchDevices();

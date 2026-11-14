@@ -786,7 +786,7 @@ async def test_official_mcp_sdk_adapter(bridge_service, seeded_clients):
     )
     assert res.is_error is False
     status_data = json.loads(res.content[0].text)
-    assert status_data["project_name"] == "CREATOR OS"
+    assert status_data["project_name"] == "ULTRON"
     assert status_data["total_tests"] >= 1044
 
 

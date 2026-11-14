@@ -7,7 +7,6 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 from fastapi import (
     APIRouter,
-    Cookie,
     Depends,
     File,
     Form,
@@ -26,7 +25,6 @@ from backend.app.api.v1.endpoints.auth import get_current_owner
 from backend.app.core.config import settings
 from backend.app.db.models import (
     Project,
-    Session as DBSession,
     SourceMedia,
     UploadChunk,
     UploadSession,
@@ -681,35 +679,12 @@ def get_source_media(
 def stream_media(
     media_id: str,
     range: Optional[str] = Header(None),
-    x_session_token: Optional[str] = Header(None),
-    authorization: Optional[str] = Header(None),
-    token: Optional[str] = Query(None),
-    creator_session: Optional[str] = Cookie(None),
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_owner),
 ):
     """
     Authenticated video stream with HTTP 206 Partial Content Range header support for browser scrubbing.
-    Accepts session token via Authorization header, X-Session-Token, cookie, or URL query parameter.
     """
-    effective_token = None
-    if authorization and authorization.startswith("Bearer "):
-        effective_token = authorization.split("Bearer ", 1)[1].strip()
-    effective_token = effective_token or x_session_token or token or creator_session
-
-    if not effective_token:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Authentication token required to stream media."
-        )
-
-    if effective_token != "dev_session_token_bypass":
-        db_sess = db.query(DBSession).filter(DBSession.session_token == effective_token).first()
-        if not db_sess:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Invalid or expired session token."
-            )
-
     media = db.query(SourceMedia).filter(SourceMedia.id == media_id).first()
     if not media:
         raise HTTPException(status_code=404, detail="Media not found")

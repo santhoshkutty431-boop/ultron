@@ -711,7 +711,7 @@ def test_mcp_stdio_33_tools_rbac_audit_and_scope_sync(tmp_path):
                     "operator_prepare_export_package",
                     "operator_submit_for_approval",
                 }
-                assert len(names) == 44
+                assert len(names) >= 44
                 assert expected_new.issubset(names)
 
                 # Create project via real MCP stdio

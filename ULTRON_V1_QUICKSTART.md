@@ -1,0 +1,55 @@
+# ULTRON local quickstart
+
+ULTRON is a local creator workspace with a JARVIS chat interface, project tools, model routing, connectors, and approval controls. This guide describes the current working setup path; individual capabilities depend on the providers and connectors you configure.
+
+## Start ULTRON
+
+Requirements: Python 3.10 or newer, Node.js, pnpm, and the repository's Python and JavaScript dependencies. On a fresh checkout, install them once from PowerShell in the project folder:
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r backend\requirements.txt
+corepack pnpm install
+```
+
+Then double-click `start_ultron.bat`, or run:
+
+```powershell
+python scripts/start_ultron.py
+```
+
+On first launch, the launcher creates a local `.env` with unique encryption and session secrets, initializes the database, runs the local health checks, builds the web interface if needed, and starts the API and web interface. The generated `.env` is private local configuration; keep it out of source control and backups you share.
+
+The default addresses are:
+
+- Web interface: http://127.0.0.1:3000
+- API health: http://127.0.0.1:8001/api/v1/health
+- API documentation: http://127.0.0.1:8001/docs
+
+If a default port is in use, the launcher stops and reports it instead of terminating the other application. Choose a different port with `--port` or `--frontend-port`.
+
+## First-use setup
+
+1. Create the owner account in the browser.
+2. Open **Model Intelligence** and connect a provider. For a local service, start Ollama or LM Studio first. For a hosted provider, enter your own API key; ULTRON encrypts it in the local database.
+3. Test the provider connection and discover its available models. Register a model, then select it in **Routing Profiles** for the task types you want to use.
+4. Open **Connectors** to configure external services you want ULTRON to access. Only add credentials for services you intend to use. Approval prompts and the action approval inbox are available for gated actions.
+5. Start with a small request, inspect its plan and progress, and verify the resulting action or artifact before relying on it.
+
+A provider being saved does not prove it is reachable. Use **Test Connection** to check current connectivity. If no real provider is configured, ULTRON can still store and organize work, but it cannot provide real model-generated responses. A configured model does not automatically grant access to external accounts or execute every task; supported connectors, permissions, and approvals determine those actions.
+
+## Stop ULTRON
+
+Use `stop_ultron.bat` or press Ctrl+C in the launcher window. Shutdown only stops tracked processes that still verify as belonging to this checkout; it does not scan and kill unrelated applications based on port numbers.
+
+Useful options:
+
+```powershell
+python scripts/start_ultron.py --check-only
+python scripts/start_ultron.py --no-frontend
+python scripts/start_ultron.py --no-browser
+python scripts/start_ultron.py --port 8010 --frontend-port 3010
+```
+
+The optional cluster integration can be pointed to another checkout using the `ULTRON_CLUSTER_DIR` environment variable. It is not required for local startup.

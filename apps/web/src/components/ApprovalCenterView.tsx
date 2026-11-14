@@ -95,7 +95,7 @@ export default function ApprovalCenterView({
       if (selectedDestination !== "ALL") params.append("destination", selectedDestination);
 
       const res = await fetch(`/api/v1/approval/queue?${params.toString()}`, {
-        headers: { "X-Session-Token": "dev_session_token_bypass" },
+        credentials: "include",
       });
       if (res.ok) {
         const data = await res.json();
@@ -103,7 +103,7 @@ export default function ApprovalCenterView({
       }
 
       const resCounts = await fetch("/api/v1/approval/counts", {
-        headers: { "X-Session-Token": "dev_session_token_bypass" },
+        credentials: "include",
       });
       if (resCounts.ok) {
         const cData = await resCounts.json();
@@ -128,7 +128,7 @@ export default function ApprovalCenterView({
     setLoadingDetails(true);
     try {
       const res = await fetch(`/api/v1/approval/${item.id}`, {
-        headers: { "X-Session-Token": "dev_session_token_bypass" },
+        credentials: "include",
       });
       if (res.ok) {
         const data = await res.json();
@@ -161,7 +161,6 @@ export default function ApprovalCenterView({
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
-          "X-Session-Token": "dev_session_token_bypass",
         },
         body: JSON.stringify({
           title: editTitle,
@@ -188,7 +187,7 @@ export default function ApprovalCenterView({
     try {
       const res = await fetch(`/api/v1/approval/${selectedItem.id}/approve`, {
         method: "POST",
-        headers: { "X-Session-Token": "dev_session_token_bypass" },
+        credentials: "include",
       });
       if (res.ok) {
         await openStudio(selectedItem);
@@ -209,7 +208,6 @@ export default function ApprovalCenterView({
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "X-Session-Token": "dev_session_token_bypass",
         },
         body: JSON.stringify({ feedback: rejectFeedback }),
       });
@@ -231,7 +229,6 @@ export default function ApprovalCenterView({
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "X-Session-Token": "dev_session_token_bypass",
         },
         body: JSON.stringify({
           scheduled_at: new Date(scheduleDateTime).toISOString(),
@@ -253,7 +250,7 @@ export default function ApprovalCenterView({
     try {
       const res = await fetch(`/api/v1/approval/${selectedItem.id}/export-package`, {
         method: "POST",
-        headers: { "X-Session-Token": "dev_session_token_bypass" },
+        credentials: "include",
       });
       if (res.ok) {
         await openStudio(selectedItem);
@@ -272,7 +269,6 @@ export default function ApprovalCenterView({
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "X-Session-Token": "dev_session_token_bypass",
         },
         body: JSON.stringify({ published_url: liveUrlInput.trim() }),
       });

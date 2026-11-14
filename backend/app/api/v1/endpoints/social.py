@@ -59,7 +59,7 @@ class AudienceIngestPayload(BaseModel):
 
 class PublishDispatchPayload(BaseModel):
     approval_id: str
-    base_api_url: Optional[str] = "http://localhost:8000"
+    base_api_url: Optional[str] = "http://localhost:8001"
 
 
 class SocialAccountResponse(BaseModel):
@@ -317,7 +317,7 @@ def publish_content(
             approval_id=payload.approval_id,
             actor_id=current_user.id,
             actor_role=current_user.role,
-            base_api_url=payload.base_api_url or "http://localhost:8000",
+            base_api_url=payload.base_api_url or settings.API_BASE_URL,
         )
         return {"status": "SUCCESS", "dispatches": results}
     except ApprovalSecurityError as se:

@@ -114,7 +114,7 @@ export default function OriginalStudioView({ projects }: OriginalStudioProps) {
   const fetchUniverses = async () => {
     try {
       const res = await fetch(`/api/v1/creative/universes/${selectedProjectId}`, {
-        headers: { "X-Session-Token": "dev_session_token_bypass" },
+        credentials: "include",
       });
       if (res.ok) {
         const data = await res.json();
@@ -131,7 +131,7 @@ export default function OriginalStudioView({ projects }: OriginalStudioProps) {
   const fetchCharacters = async (uId: string) => {
     try {
       const res = await fetch(`/api/v1/creative/characters/${uId}`, {
-        headers: { "X-Session-Token": "dev_session_token_bypass" },
+        credentials: "include",
       });
       if (res.ok) {
         const data = await res.json();
@@ -145,7 +145,7 @@ export default function OriginalStudioView({ projects }: OriginalStudioProps) {
   const fetchConcepts = async () => {
     try {
       const res = await fetch(`/api/v1/creative/concepts/${selectedProjectId}`, {
-        headers: { "X-Session-Token": "dev_session_token_bypass" },
+        credentials: "include",
       });
       if (res.ok) {
         const data = await res.json();
@@ -169,7 +169,6 @@ export default function OriginalStudioView({ projects }: OriginalStudioProps) {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "X-Session-Token": "dev_session_token_bypass",
         },
         body: JSON.stringify({
           project_id: selectedProjectId,
@@ -204,7 +203,6 @@ export default function OriginalStudioView({ projects }: OriginalStudioProps) {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "X-Session-Token": "dev_session_token_bypass",
         },
         body: JSON.stringify({
           universe_id: selectedUniverseId,
