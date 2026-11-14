@@ -475,10 +475,7 @@ class UltronDesktopApp:
             if path and Path(path).is_file():
                 try:
                     subprocess.Popen(
-                        [str(path), f"--app={self.web_url}", "--start-maximized",
-                         "--disable-features=msSmartScreenProtection"],
-                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                        [str(path), f"--app={self.web_url}", "--start-maximized"],
                     )
                     return
                 except OSError:
@@ -610,6 +607,12 @@ class UltronDesktopApp:
             return 0
         return user32.DefWindowProcW(hwnd, msg, wparam, lparam)
 
+    def show_main(self) -> None:
+        if not self.main_hwnd:
+            self._create_main()
+        user32.ShowWindow(self.main_hwnd, SW_SHOW)
+        user32.SetForegroundWindow(self.main_hwnd)
+
     def show_overlay(self) -> None:
         if not self.overlay_hwnd:
             self._create_overlay()
@@ -621,7 +624,8 @@ class UltronDesktopApp:
 
     def run(self) -> None:
         """Main application entry point."""
-        # Show compact overlay immediately, start services, then open JARVIS web UI
+        # Show native main window and compact overlay, start services, then open JARVIS web UI
+        self.show_main()
         self.show_overlay()
         self._ensure_services()
         self._open_web_app()
