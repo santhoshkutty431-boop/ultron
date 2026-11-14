@@ -29,6 +29,18 @@ The default addresses are:
 
 If a default port is in use, the launcher stops and reports it instead of terminating the other application. Choose a different port with `--port` or `--frontend-port`.
 
+## Default Owner Sign-In
+
+When opening `http://127.0.0.1:3000`, sign in with the configured Owner account:
+
+- **Username**: `admin` (or `ultron`)
+- **Password**: `admin123`
+
+To change the password or add another owner at any time:
+```powershell
+python scripts/set_owner_password.py <username> <new_password>
+```
+
 ## First-use setup
 
 1. Create the owner account in the browser.
@@ -38,6 +50,14 @@ If a default port is in use, the launcher stops and reports it instead of termin
 5. Start with a small request, inspect its plan and progress, and verify the resulting action or artifact before relying on it.
 
 A provider being saved does not prove it is reachable. Use **Test Connection** to check current connectivity. If no real provider is configured, ULTRON can still store and organize work, but it cannot provide real model-generated responses. A configured model does not automatically grant access to external accounts or execute every task; supported connectors, permissions, and approvals determine those actions.
+
+### InstaBox gateway (optional)
+
+When an InstaBox-compatible gateway is available at `http://127.0.0.1:8000`, ULTRON can check its node health and use models exposed by its OpenAI-compatible API. The current gateway check found **3 of 5 nodes running**; treat the cluster as degraded. The `qwen2.5-coder:3b` model answered one live chat-completions request successfully. Model inventory alone does not prove each model or node is reachable. ULTRON does not start suspended nodes automatically.
+
+### What JARVIS chat does today
+
+The primary chat path can accept a message, classify or record a goal, and return the supported status/device responses. It does **not** currently run the autonomous mission graph or execute external actions from ordinary chat. Mission submissions with no real tool execution evidence now end as failed/blocked; they must not be treated as completed work. Use provider and connector test actions to verify those integrations independently, and inspect approvals and evidence before relying on an external action.
 
 ## Stop ULTRON
 
