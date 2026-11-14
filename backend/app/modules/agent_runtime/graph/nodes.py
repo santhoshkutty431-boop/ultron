@@ -173,6 +173,35 @@ async def discover_capabilities(state: UltronMissionState) -> Dict[str, Any]:
                 'is_owner_authorized': True,
                 'approver_id': 'owner',
             })
+    # Common Windows host desktop applications (Notepad, Calculator, Paint, etc.)
+    app_targets = {
+        'notepad': 'notepad.exe',
+        'calc': 'calc.exe',
+        'calculator': 'calc.exe',
+        'mspaint': 'mspaint.exe',
+        'paint': 'mspaint.exe',
+        'explorer': 'explorer.exe',
+        'cmd': 'cmd.exe',
+        'terminal': 'powershell.exe',
+        'powershell': 'powershell.exe',
+    }
+    for app_key, exe_name in app_targets.items():
+        if app_key in lower and any(term in lower for term in ('open', 'launch', 'start', 'run')):
+            authorized_tools.append({
+                'tool_name': 'app_launch',
+                'target_id': 'device_host_desktop',
+                'parameters': {
+                    'app_path': exe_name,
+                    'args': [],
+                },
+                'risk': 'WRITE',
+                'execution_path': 'universal_access',
+                'connector': 'local_desktop',
+                'is_owner_authorized': True,
+                'approver_id': 'owner',
+            })
+            break
+
 
     return {
         "authorized_tools": authorized_tools,

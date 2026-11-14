@@ -53,12 +53,16 @@ WM_RESULT = WM_APP + 41
 def workspace_root() -> Path:
     configured = os.environ.get("ULTRON_WORKSPACE")
     candidates = [Path(configured)] if configured else []
-    candidates.extend([Path(__file__).resolve().parent, Path(sys.executable).resolve().parent])
+    candidates.extend([
+        Path(__file__).resolve().parent,
+        Path(sys.executable).resolve().parent,
+        Path(r"C:\Users\Admin\Music\creator v1"),
+    ])
     for base in candidates:
         for parent in (base, *base.parents):
             if (parent / "scripts" / "start_ultron.py").is_file():
                 return parent
-    return Path.cwd().resolve()
+    return Path(r"C:\Users\Admin\Music\creator v1")
 
 
 def launcher_python() -> str:
