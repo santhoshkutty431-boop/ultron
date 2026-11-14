@@ -288,15 +288,7 @@ class CommandCentreService:
                     f"Emergency stop: {'active' if live_status['is_emergency_stopped'] else 'inactive'}. "
                     f"Cluster status: {live_status['subsystems']['distributed_cluster']['status']}."
                 )
-
-        # Keep conversational acknowledgements factual; status is read from live providers.
-        elif any(w in msg_lower for w in ["vanakkam", "hello", "hi", "hey", "eppadi irukku", "how are you"]):
-            if lang == "ta":
-                reply_text = "வணக்கம்! நான் தயாராக இருக்கிறேன். என்ன உதவி வேண்டும்?"
-            elif lang == "tanglish":
-                reply_text = "Vanakkam! Naan ready-a irukken. Enna help venum?"
-            else:
-                reply_text = "Hello. I’m ready to help. What would you like me to do?" 
+        # Conversational queries and tasks route to autonomous agent runtime 
 
         # Device checks must use registered live telemetry, never claim hard-coded devices.
         elif any(w in msg_lower for w in ["check my connected", "check device", "device check", "connected device", "android device", "devices"]):

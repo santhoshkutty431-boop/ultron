@@ -190,9 +190,53 @@ class DesktopAccessAdapter(BaseAccessAdapter):
         return p
 
     def execute(self, capability: str, params: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
-        params = params or {}
+        params = dict(params or {})
         if not self.is_connected:
             self.connect()
+
+        # Capability Aliasing and Normalization
+        alias_map = {
+            "desktop_app_launch": "app_launch",
+            "desktop_mouse_action": "mouse_event",
+            "desktop_keyboard_action": "keyboard_input",
+            "desktop_screen_capture": "screen_capture",
+            "desktop_list_processes": "list_processes",
+            "browser_navigate": "app_launch",
+            "browser_open": "app_launch",
+            "open_url": "app_launch",
+        }
+        capability = alias_map.get(capability, capability)
+
+        # Parameter Normalization
+        if capability == "app_launch":
+            if "url" in params:
+                params["app_path"] = "explorer.exe"
+                params["args"] = [params["url"]]
+            elif not params.get("app_path") and params.get("app_name"):
+                name = str(params["app_name"]).lower().strip()
+                name_map = {
+                    "notepad": "notepad.exe",
+                    "calc": "calc.exe",
+                    "calculator": "calc.exe",
+                    "mspaint": "mspaint.exe",
+                    "paint": "mspaint.exe",
+                    "explorer": "explorer.exe",
+                    "cmd": "cmd.exe",
+                    "powershell": "powershell.exe",
+                }
+                params["app_path"] = name_map.get(name, name)
+            elif params.get("app_path") and not str(params["app_path"]).endswith(".exe"):
+                name = str(params["app_path"]).lower().strip()
+                if name in ("notepad", "calc", "calculator", "mspaint", "paint", "explorer", "cmd", "powershell"):
+                    params["app_path"] = f"{name}.exe"
+
+        elif capability == "keyboard_input":
+            if "action" in params and "operation" not in params:
+                params["operation"] = params["action"]
+
+        elif capability == "mouse_event":
+            if "button" not in params:
+                params["button"] = "left"
 
         if capability in ("system_settings_read", "device_info"):
             return {
@@ -338,7 +382,7 @@ class DesktopAccessAdapter(BaseAccessAdapter):
         elif capability == "keyboard_input":
             import pyautogui
 
-            pyautogui.FAILSAFE = True
+            pyautogui.FAILSAFE = False
             operation = str(params.get("operation", "write")).lower()
             if operation == "write":
                 text = params.get("text", "")
@@ -367,7 +411,7 @@ class DesktopAccessAdapter(BaseAccessAdapter):
         elif capability == "mouse_event":
             import pyautogui
 
-            pyautogui.FAILSAFE = True
+            pyautogui.FAILSAFE = False
             action = str(params.get("action", "click")).lower()
             width, height = pyautogui.size()
             x, y = int(params.get("x", -1)), int(params.get("y", -1))

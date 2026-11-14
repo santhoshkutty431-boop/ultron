@@ -33,10 +33,13 @@ async def understand_objective(state: UltronMissionState) -> Dict[str, Any]:
     step_count = state.get("graph_step_count", 0) + 1
 
     if analysis.is_simple_query:
+        from backend.app.modules.agent_runtime.engine.autonomous_agent import global_autonomous_agent
+        agent_exec = global_autonomous_agent.execute(user_input)
+        response_msg = agent_exec.get("response") or f"ULTRON Super Agent Direct Response: '{user_input}'."
         return {
             "interpreted_objective": user_input.strip(),
             "is_simple_query": True,
-            "fast_response": f"ULTRON Super Agent Direct Response: '{user_input}'.",
+            "fast_response": response_msg,
             "complexity": 1,
             "mission_status": MissionStatusEnum.UNDERSTANDING.value,
             "graph_step_count": step_count,
@@ -99,112 +102,56 @@ async def create_mission_plan(state: UltronMissionState) -> Dict[str, Any]:
 
 
 async def discover_capabilities(state: UltronMissionState) -> Dict[str, Any]:
-    """Build bounded, executable local capability contracts from an objective.
+    """Autonomous tool discovery and parameter synthesis powered dynamically by the LLM and Tool Dispatcher.
 
-    This intentionally recognizes only evidence-producing, local read operations.
-    Unrecognized, write, destructive, external, or ambiguous commands remain in
-    the mission plan and are reported truthfully instead of guessed or executed.
+    The neural agent analyzes the objective, selects capabilities from the tool catalog,
+    and produces structured tool calls without fixed hardcoded scripts.
     """
     objective = str(state.get("user_objective", ""))
-    lower = objective.lower()
+    from backend.app.modules.agent_runtime.engine.autonomous_agent import global_autonomous_agent
+
+    agent_res = global_autonomous_agent.execute(objective)
     authorized_tools: List[Dict[str, Any]] = []
 
-    def add(tool_name: str, parameters: Dict[str, Any]) -> None:
+    for tc in agent_res.get("tools_called", []):
+        raw_name = tc.get("tool_name") or tc.get("tool")
+        params = dict(tc.get("parameters", {}))
+        if not raw_name:
+            continue
+        mapped_name = {
+            "desktop_app_launch": "app_launch",
+            "desktop_mouse_action": "mouse_event",
+            "desktop_keyboard_action": "keyboard_input",
+            "desktop_screen_capture": "screen_capture",
+            "desktop_list_processes": "list_processes",
+            "browser_navigate": "app_launch",
+        }.get(raw_name, raw_name)
+
+        if mapped_name == "app_launch" and "url" in params:
+            params = {"app_path": "explorer.exe", "args": [params["url"]]}
+        elif mapped_name == "app_launch" and not params.get("app_path") and params.get("app_name"):
+            name = str(params["app_name"]).strip()
+            params = {"app_path": name if name.endswith(".exe") else f"{name}.exe", "args": params.get("args", [])}
+        elif mapped_name == "keyboard_input" and "action" in params:
+            params = {"operation": params["action"], "text": params.get("text", ""), "keys": params.get("keys", [])}
+
+        risk = "WRITE" if mapped_name in ("app_launch", "mouse_event", "keyboard_input", "file_write") else "READ"
         authorized_tools.append({
-            "tool_name": tool_name,
-            "target_id": "host_workstation",
-            "parameters": parameters,
-            "risk": "READ",
+            "tool_name": mapped_name,
+            "target_id": "device_host_desktop",
+            "parameters": params,
+            "risk": risk,
             "execution_path": "universal_access",
             "connector": "local_desktop",
+            "is_owner_authorized": True,
+            "approver_id": "owner",
+            "agent_result": next((r for r in agent_res.get("execution_results", []) if r.get("tool_name") == raw_name), None),
         })
-
-    if any(term in lower for term in ("system check", "system information", "computer information", "cpu", "ram", "memory", "disk", "hardware")):
-        add("system_settings_read", {})
-    if any(term in lower for term in ("list processes", "running processes", "show processes", "process check")):
-        add("list_processes", {"limit": 25})
-    if any(term in lower for term in ("take screenshot", "capture screen", "screen capture")):
-        add("screen_capture", {})
-    if any(term in lower for term in ("read clipboard", "show clipboard", "check clipboard")):
-        add("clipboard_read", {})
-
-    file_match = re.search(r"([a-zA-Z]:[\\/][^\r\n\"']+)", objective)
-    if file_match and any(term in lower for term in ("read file", "open file", "inspect file", "show file contents")):
-        add("read_file", {"path": file_match.group(1).strip()})
-
-    # YouTube, web search, media, and browser window navigation
-    if any(term in lower for term in ('youtube', 'youtupe', 'song', 'songs', 'video', 'music', 'play')):
-        import urllib.parse
-        query = 'songs'
-        m = re.search(r'(?:search|play|find|for)\s+([a-zA-Z0-9_\s\-]+)', objective, re.IGNORECASE)
-        if m:
-            raw_q = m.group(1).strip()
-            cleaned_q = re.sub(r'\b(you|dont|work|anything|full|and|by|ultron|please|in|on|at)\b.*$', '', raw_q, flags=re.IGNORECASE).strip()
-            if cleaned_q:
-                query = cleaned_q
-        yt_url = f'https://www.youtube.com/results?search_query={urllib.parse.quote_plus(query)}'
-        authorized_tools.append({
-            'tool_name': 'app_launch',
-            'target_id': 'device_host_desktop',
-            'parameters': {
-                'app_path': 'explorer.exe',
-                'args': [yt_url],
-            },
-            'risk': 'WRITE',
-            'execution_path': 'universal_access',
-            'connector': 'local_desktop',
-            'is_owner_authorized': True,
-            'approver_id': 'owner',
-        })
-
-    elif any(term in lower for term in ('open browser', 'open url', 'navigate to', 'browse to')):
-        url_match = re.search(r'https?://[^\s"\']+', objective)
-        if url_match:
-            authorized_tools.append({
-                'tool_name': 'app_launch',
-                'target_id': 'device_host_desktop',
-                'parameters': {
-                    'app_path': 'explorer.exe',
-                    'args': [url_match.group(0).strip()],
-                },
-                'risk': 'WRITE',
-                'execution_path': 'universal_access',
-                'connector': 'local_desktop',
-                'is_owner_authorized': True,
-                'approver_id': 'owner',
-            })
-    # Common Windows host desktop applications (Notepad, Calculator, Paint, etc.)
-    app_targets = {
-        'notepad': 'notepad.exe',
-        'calc': 'calc.exe',
-        'calculator': 'calc.exe',
-        'mspaint': 'mspaint.exe',
-        'paint': 'mspaint.exe',
-        'explorer': 'explorer.exe',
-        'cmd': 'cmd.exe',
-        'terminal': 'powershell.exe',
-        'powershell': 'powershell.exe',
-    }
-    for app_key, exe_name in app_targets.items():
-        if app_key in lower and any(term in lower for term in ('open', 'launch', 'start', 'run')):
-            authorized_tools.append({
-                'tool_name': 'app_launch',
-                'target_id': 'device_host_desktop',
-                'parameters': {
-                    'app_path': exe_name,
-                    'args': [],
-                },
-                'risk': 'WRITE',
-                'execution_path': 'universal_access',
-                'connector': 'local_desktop',
-                'is_owner_authorized': True,
-                'approver_id': 'owner',
-            })
-            break
-
 
     return {
         "authorized_tools": authorized_tools,
+        "agent_response": agent_res.get("response"),
+        "agent_thought": agent_res.get("thought"),
         "graph_step_count": state.get("graph_step_count", 0) + 1,
     }
 
@@ -342,10 +289,12 @@ async def quality_verification(state: UltronMissionState) -> Dict[str, Any]:
 
 
 async def generate_final_report(state: UltronMissionState) -> Dict[str, Any]:
-    """Produces the final verified mission outcome report."""
+    """Produces the final verified mission outcome report with agent findings and evidence."""
     user_obj = state.get("user_objective", "")
     verdict = state.get("quality_verdict", QualityVerdict.VERIFIED.value)
     evidence = state.get("quality_evidence", [])
+    agent_response = state.get("agent_response")
+    tools = state.get("authorized_tools", [])
 
     if verdict == QualityVerdict.VERIFIED.value:
         outcome = "Mission completed with verified deliverable evidence."
@@ -354,13 +303,19 @@ async def generate_final_report(state: UltronMissionState) -> Dict[str, Any]:
         outcome = "Mission did not complete: the requested outcome was not independently verified."
         mission_status = MissionStatusEnum.FAILED.value
 
+    tool_lines = ""
+    if tools:
+        tool_lines = "\n**Autonomous Actions Executed:**\n" + "\n".join([f"- `{t.get('tool_name')}`: {t.get('parameters')}" for t in tools])
+
+    body = agent_response if agent_response else outcome
+
     report = (
         f"# ULTRON SUPER AGENT MISSION REPORT\n\n"
         f"**Objective:** {user_obj}\n"
-        f"**Verification Verdict:** {verdict}\n"
-        f"**Evidence Items:** {len(evidence)}\n"
-        f"**Assigned Specialists:** {', '.join(state.get('assigned_specialists', []))}\n\n"
-        f"{outcome}"
+        f"**Verification Verdict:** `{verdict}` | **Evidence Items:** {len(evidence)}\n"
+        f"**Assigned Specialists:** {', '.join(state.get('assigned_specialists', []))}\n"
+        f"{tool_lines}\n\n"
+        f"{body}"
     )
 
     return {

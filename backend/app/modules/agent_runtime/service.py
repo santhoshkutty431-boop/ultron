@@ -42,13 +42,23 @@ class SuperAgentRuntimeService:
         import asyncio
         from backend.app.db.session import SessionLocal
 
+        def _run_in_new_loop(session: Session) -> Dict[str, Any]:
+            return asyncio.run(self.start_mission(user_objective=objective, db=session))
+
         def _run(session: Session) -> Dict[str, Any]:
             try:
-                return asyncio.run(self.start_mission(user_objective=objective, db=session))
+                asyncio.get_running_loop()
             except RuntimeError:
-                import concurrent.futures
-                with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
-                    return pool.submit(asyncio.run, self.start_mission(user_objective=objective, db=session)).result()
+                # No active event loop in this thread: safe to run directly.
+                return _run_in_new_loop(session)
+
+            # Active event loop (e.g. FastAPI request thread): run mission in a
+            # worker thread with its own loop. Avoid creating an un-awaited coroutine
+            # in this branch.
+            import concurrent.futures
+
+            with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+                return pool.submit(_run_in_new_loop, session).result()
 
         if db is not None:
             return _run(db)
